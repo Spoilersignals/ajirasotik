@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "Forbidden" }, { status: 403 });
     }
 
-    const { title, content, category } = await req.json();
+    const { title, content, category, imageUrl } = await req.json();
 
     if (!title || !content) {
       return NextResponse.json({ error: "Title and content are required" }, { status: 400 });
@@ -59,6 +59,7 @@ export async function POST(req: NextRequest) {
           title,
           content,
           category: category || "ANNOUNCEMENT",
+          imageUrl: imageUrl || null,
           isApproved: true,
           isPublished: true,
         },
@@ -74,6 +75,7 @@ export async function POST(req: NextRequest) {
         title,
         content,
         category: category || "ANNOUNCEMENT",
+        imageUrl: imageUrl || null,
         isApproved: false,
         isPublished: false,
       },

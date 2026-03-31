@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Users, Building2, Briefcase, FileText, Shield, Settings, Eye,
   CheckCircle, XCircle, Loader2, Plus, Search, LogOut, BarChart3,
-  UserPlus, Lock, Mail, Key, Trash2, ChevronRight, Bell, X,
+  UserPlus, Lock, Mail, Key, Trash2, ChevronRight, Bell, X, Image,
 } from "lucide-react";
 
 type Tab = "overview" | "users" | "employers" | "jobs" | "posts" | "pending" | "managers" | "settings";
@@ -37,8 +37,16 @@ export default function AdminDashboard() {
   const [totpSecret, setTotpSecret] = useState("");
   const [totpUri, setTotpUri] = useState("");
   const [totpCode, setTotpCode] = useState("");
-  const [newPost, setNewPost] = useState({ title: "", content: "", category: "ANNOUNCEMENT" });
+  const [newPost, setNewPost] = useState({ title: "", content: "", category: "ANNOUNCEMENT", imageUrl: "" });
   const [newManager, setNewManager] = useState({ fullName: "", email: "", password: "" });
+  const handlePostImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { setMsg("Image must be under 2MB"); return; }
+    const reader = new FileReader();
+    reader.onload = () => setNewPost(p => ({ ...p, imageUrl: reader.result as string }));
+    reader.readAsDataURL(file);
+  };
   const [actionLoading, setActionLoading] = useState("");
 
   const WARDS = ["Ndanai / Abosi", "Chemagel", "Kipsonoi", "Kapletundo", "Rongena / Manaret"];
@@ -131,7 +139,7 @@ export default function AdminDashboard() {
     if (!newPost.title || !newPost.content) { setMsg("Title and content required"); return; }
     setActionLoading("post");
     const res = await fetch("/api/admin/posts", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...newPost, isPublished: true, isApproved: true }) });
-    if (res.ok) { setNewPost({ title: "", content: "", category: "ANNOUNCEMENT" }); fetchPosts(); setMsg("Post published!"); }
+    if (res.ok) { setNewPost({ title: "", content: "", category: "ANNOUNCEMENT", imageUrl: "" }); fetchPosts(); setMsg("Post published!"); }
     else { const d = await res.json(); setMsg(d.error || "Failed"); }
     setActionLoading("");
   };
@@ -444,6 +452,19 @@ export default function AdminDashboard() {
                   <option value="VACANCY">Vacancy</option>
                   <option value="NEWS">News</option>
                 </select>
+                <div>
+                  <label className="block text-sm font-medium text-gray-700 mb-1">
+                    <Image className="w-4 h-4 inline mr-1" />
+                    Post Image (optional)
+                  </label>
+                  <input type="file" accept="image/*" onChange={handlePostImage} className="input-field text-sm" />
+                  {newPost.imageUrl && (
+                    <div className="mt-2 relative inline-block">
+                      <img src={newPost.imageUrl} alt="Preview" className="h-24 rounded-lg object-cover" />
+                      <button type="button" onClick={() => setNewPost(p => ({ ...p, imageUrl: "" }))} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs">×</button>
+                    </div>
+                  )}
+                </div>
                 <button onClick={createPost} disabled={actionLoading === "post"} className="btn-primary flex items-center gap-2">
                   {actionLoading === "post" ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Publish Post
                 </button>

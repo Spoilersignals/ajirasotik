@@ -1,13 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { Briefcase, Menu, X, LogOut, User, LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-interface NavbarProps {
-  isLoggedIn?: boolean;
-}
 
 const navLinks = [
   { href: "/", label: "Home" },
@@ -19,8 +15,29 @@ const navLinks = [
   { href: "/about", label: "About" },
 ];
 
-export default function Navbar({ isLoggedIn = false }: NavbarProps) {
+export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [isLoggedIn, setIsLoggedIn] = useState(false);
+  const [role, setRole] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/auth/me")
+      .then((res) => res.json())
+      .then((data) => {
+        setIsLoggedIn(data.loggedIn);
+        if (data.role) setRole(data.role);
+      })
+      .catch(() => setIsLoggedIn(false));
+  }, []);
+
+  const dashboardHref =
+    role === "ADMIN" ? "/admin" : role === "MANAGER" ? "/manager" : "/dashboard";
+
+  function handleLogout() {
+    fetch("/api/auth/logout", { method: "POST" }).then(() => {
+      window.location.reload();
+    });
+  }
 
   return (
     <nav className="sticky top-0 z-50 bg-white shadow-sm">
@@ -52,7 +69,7 @@ export default function Navbar({ isLoggedIn = false }: NavbarProps) {
             {isLoggedIn ? (
               <>
                 <Link
-                  href="/dashboard"
+                  href={dashboardHref}
                   className="flex items-center gap-1.5 text-sm font-medium text-gray-700 transition-colors hover:text-primary-600"
                 >
                   <LayoutDashboard className="h-4 w-4" />
@@ -65,7 +82,10 @@ export default function Navbar({ isLoggedIn = false }: NavbarProps) {
                   <User className="h-4 w-4" />
                   Profile
                 </Link>
-                <button className="flex items-center gap-1.5 rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-600">
+                <button
+                  onClick={handleLogout}
+                  className="flex items-center gap-1.5 rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-600"
+                >
                   <LogOut className="h-4 w-4" />
                   Logout
                 </button>
@@ -120,7 +140,7 @@ export default function Navbar({ isLoggedIn = false }: NavbarProps) {
             {isLoggedIn ? (
               <div className="space-y-2">
                 <Link
-                  href="/dashboard"
+                  href={dashboardHref}
                   onClick={() => setMobileOpen(false)}
                   className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-primary-50 hover:text-primary-600"
                 >
@@ -135,7 +155,10 @@ export default function Navbar({ isLoggedIn = false }: NavbarProps) {
                   <User className="h-4 w-4" />
                   Profile
                 </Link>
-                <button className="flex w-full items-center gap-2 rounded-lg bg-red-500 px-3 py-2 text-sm font-medium text-white hover:bg-red-600">
+                <button
+                  onClick={handleLogout}
+                  className="flex w-full items-center gap-2 rounded-lg bg-red-500 px-3 py-2 text-sm font-medium text-white hover:bg-red-600"
+                >
                   <LogOut className="h-4 w-4" />
                   Logout
                 </button>

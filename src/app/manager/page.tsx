@@ -40,9 +40,9 @@ export default function ManagerDashboard() {
   const [newVacancy, setNewVacancy] = useState({ title: "", content: "", description: "" });
 
   useEffect(() => {
-    fetch("/api/admin/stats")
+    fetch("/api/auth/me")
       .then(r => r.json())
-      .then(data => { if (data.error) { router.push("/auth/login"); return; } })
+      .then(data => { if (!data.loggedIn || data.role !== "MANAGER") { router.push("/auth/login"); return; } })
       .catch(() => router.push("/auth/login"))
       .finally(() => setLoading(false));
   }, [router]);
