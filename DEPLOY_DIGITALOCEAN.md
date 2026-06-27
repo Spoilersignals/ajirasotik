@@ -233,12 +233,98 @@ tail -f /var/log/nginx/access.log
 
 ---
 
+## Automatic Log Cleanup (Every 5 Days)
+
+Since the droplet has limited 25GB SSD and runs multiple systems, logs can fill up disk fast. Set up automatic cleanup:
+
+### Create the cleanup script:
+```bash
+nano /usr/local/bin/cleanup-logs.sh
+```
+
+Paste this:
+```bash
+#!/bin/bash
+# Clean logs older than 5 days across all systems
+
+LOG_FILE="/var/log/cleanup-logs.log"
+echo "$(date): Starting log cleanup..." >> "$LOG_FILE"
+
+# 1. PM2 logs (all apps)
+pm2 flush
+echo "$(date): PM2 logs flushed" >> "$LOG_FILE"
+
+# 2. Nginx logs - rotate and truncate
+truncate -s 0 /var/log/nginx/access.log
+truncate -s 0 /var/log/nginx/error.log
+echo "$(date): Nginx logs truncated" >> "$LOG_FILE"
+
+# 3. System journal - keep only last 2 days
+journalctl --vacuum-time=2d
+echo "$(date): Journal vacuumed" >> "$LOG_FILE"
+
+# 4. Delete old log files across the system (older than 5 days)
+find /var/log -name "*.log.*" -mtime +5 -delete 2>/dev/null
+find /var/log -name "*.gz" -mtime +5 -delete 2>/dev/null
+find /var/log -name "*.old" -mtime +5 -delete 2>/dev/null
+echo "$(date): Old rotated logs deleted" >> "$LOG_FILE"
+
+# 5. Clean PM2 log files directly (all apps)
+find /root/.pm2/logs -name "*.log" -exec truncate -s 0 {} \; 2>/dev/null
+echo "$(date): PM2 log files truncated" >> "$LOG_FILE"
+
+# 6. Clean logs inside all /var/www/ projects
+find /var/www -name "*.log" -mtime +5 -delete 2>/dev/null
+find /var/www -name "*.log.*" -mtime +5 -delete 2>/dev/null
+echo "$(date): /var/www project logs cleaned" >> "$LOG_FILE"
+
+# 7. Clean apt cache
+apt-get clean -y 2>/dev/null
+echo "$(date): Apt cache cleaned" >> "$LOG_FILE"
+
+# 8. Clean npm cache
+npm cache clean --force 2>/dev/null
+echo "$(date): npm cache cleaned" >> "$LOG_FILE"
+
+# 9. Keep cleanup log itself small (last 50 lines only)
+tail -50 "$LOG_FILE" > "$LOG_FILE.tmp" && mv "$LOG_FILE.tmp" "$LOG_FILE"
+
+echo "$(date): Cleanup complete. Disk usage:" >> "$LOG_FILE"
+df -h / >> "$LOG_FILE"
+```
+
+### Make it executable and set up cron:
+```bash
+chmod +x /usr/local/bin/cleanup-logs.sh
+
+# Add cron job to run every 5 days at 3 AM
+crontab -e
+```
+
+Add this line at the bottom:
+```cron
+0 3 */5 * * /usr/local/bin/cleanup-logs.sh
+```
+
+### Run it manually the first time to free space now:
+```bash
+/usr/local/bin/cleanup-logs.sh
+df -h /
+```
+
+### Check cleanup history:
+```bash
+cat /var/log/cleanup-logs.log
+```
+
+---
+
 ## Login Credentials (after seeding)
 
 | Role | Email | Password |
 |------|-------|----------|
-| Admin | admin@ajirasotik.co.ke | admin123 |
-| Manager | manager@ajirasotik.co.ke | manager123 |
+| Admin | admin@ajirasotik.co.ke | Frank2026@ajira |
+| Manager | manager@ajirasotik.co.ke | Frank2026@ajira |
 
 ⚠️ **IMPORTANT**: Change these passwords immediately after first login!
 

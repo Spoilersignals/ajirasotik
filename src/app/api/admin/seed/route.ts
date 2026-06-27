@@ -10,7 +10,7 @@ export async function POST() {
       await db.admin.create({
         data: {
           email: "admin@ajirasotik.co.ke",
-          password: await hashPassword("admin123"),
+          password: await hashPassword("Frank2026@ajira"),
           fullName: "AJIRA SOTIK Admin",
         },
       });
@@ -22,7 +22,7 @@ export async function POST() {
       await db.admin.create({
         data: {
           email: "manager@ajirasotik.co.ke",
-          password: await hashPassword("manager123"),
+          password: await hashPassword("Frank2026@ajira"),
           fullName: "AJIRA SOTIK Manager",
           role: "MANAGER",
         },

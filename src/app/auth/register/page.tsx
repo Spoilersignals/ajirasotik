@@ -24,6 +24,11 @@ export default function RegisterPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState(false);
+  const [verificationStep, setVerificationStep] = useState(false);
+  const [verificationCode, setVerificationCode] = useState("");
+  const [verificationEmail, setVerificationEmail] = useState("");
+  const [verifying, setVerifying] = useState(false);
+  const [resending, setResending] = useState(false);
 
   const [form, setForm] = useState({
     fullName: "", email: "", phone: "", password: "", confirmPassword: "",
@@ -73,13 +78,96 @@ export default function RegisterPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Registration failed");
-      setSuccess(true);
+      if (data.requiresVerification) {
+        setVerificationEmail(form.email);
+        setVerificationStep(true);
+      } else {
+        setSuccess(true);
+      }
     } catch (err: any) {
       setError(err.message);
     } finally {
       setLoading(false);
     }
   };
+
+  const handleVerify = async () => {
+    if (verificationCode.length !== 6) { setError("Please enter the 6-digit code"); return; }
+    setVerifying(true);
+    setError("");
+    try {
+      const res = await fetch("/api/auth/verify-email", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: verificationEmail, code: verificationCode }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Verification failed");
+      router.push("/dashboard");
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setVerifying(false);
+    }
+  };
+
+  const handleResend = async () => {
+    setResending(true);
+    setError("");
+    try {
+      const res = await fetch("/api/auth/verify-email", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: verificationEmail }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || "Failed to resend code");
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setResending(false);
+    }
+  };
+
+  if (verificationStep) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
+        <div className="max-w-md w-full card">
+          <div className="w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4">
+            <Mail className="w-8 h-8 text-primary-600" />
+          </div>
+          <h2 className="text-2xl font-bold text-gray-900 mb-2 text-center">Verify Your Email</h2>
+          <p className="text-gray-600 mb-6 text-center">
+            We sent a 6-digit verification code to <strong>{verificationEmail}</strong>
+          </p>
+          {error && <div className="bg-red-50 text-red-600 px-4 py-3 rounded-lg mb-4 text-sm">{error}</div>}
+          <input
+            type="text"
+            className="input-field text-center text-2xl tracking-widest font-bold mb-4"
+            placeholder="000000"
+            maxLength={6}
+            value={verificationCode}
+            onChange={(e) => { setVerificationCode(e.target.value.replace(/\D/g, "")); setError(""); }}
+          />
+          <button
+            onClick={handleVerify}
+            disabled={verifying}
+            className="btn-primary w-full flex items-center justify-center gap-2 mb-3"
+          >
+            {verifying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
+            {verifying ? "Verifying..." : "Verify Email"}
+          </button>
+          <button
+            onClick={handleResend}
+            disabled={resending}
+            className="w-full text-sm text-primary-600 hover:underline font-medium"
+          >
+            {resending ? "Sending..." : "Didn't receive the code? Resend"}
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   if (success) {
     return (
