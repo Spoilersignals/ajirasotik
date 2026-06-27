@@ -7,9 +7,8 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const {
       fullName, email, phone, password, gender, age,
-      ward, location, educationLevel, courseStudied,
-      skills, careerInterests, workExperience, bio,
-      newsletterSubscribed,
+      ward, location, profession, educationLevel, courseStudied,
+      skills, workExperience, bio,
     } = body;
 
     if (!fullName || !email || !phone || !password || !gender || !age || !ward || !location) {
@@ -33,14 +32,12 @@ export async function POST(req: NextRequest) {
         age: parseInt(age),
         ward,
         location,
+        profession: profession || "",
         educationLevel: educationLevel || "",
         courseStudied: courseStudied || "",
         skills: skills || "",
-        careerInterests: careerInterests || "",
         workExperience: workExperience || null,
         bio: bio || null,
-        newsletterSubscribed: newsletterSubscribed !== false,
-        points: 10,
       },
     });
 
@@ -48,12 +45,7 @@ export async function POST(req: NextRequest) {
 
     const response = NextResponse.json({
       message: "Registration successful",
-      user: {
-        id: user.id,
-        fullName: user.fullName,
-        email: user.email,
-        role: "YOUTH",
-      },
+      user: { id: user.id, fullName: user.fullName, email: user.email, role: "YOUTH" },
     }, { status: 201 });
 
     response.cookies.set("auth-token", token, {

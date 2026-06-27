@@ -4,10 +4,10 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 
 export const metadata: Metadata = {
-  title: "AJIRA SOTIK - Connecting Sotik Youth to Opportunity",
+  title: "AJIRA SOTIK - Sotik Youth Skills Registry",
   description:
-    "A digital platform connecting young people in Sotik Constituency, Kenya with jobs, training programs, scholarships, entrepreneurship resources, and freelance opportunities.",
-  keywords: "jobs, youth employment, Sotik, Kenya, training, scholarships, freelancing",
+    "Register your skills, qualifications, and professional details. A digital platform for Sotik Sub-County youth to create profiles and showcase their expertise.",
+  keywords: "youth registry, Sotik, Kenya, skills, qualifications, professions",
 };
 
 export default function RootLayout({

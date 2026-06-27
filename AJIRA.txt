@@ -1,0 +1,230 @@
+🌍 WHAT IS AJIRA SOTIK?
+AJIRA SOTIK is a digital youth employment platform designed specifically for young people in Sotik Constituency, Bomet County, Kenya. The name "Ajira" means "employment" in Swahili. The platform connects youth across the 5 wards of Sotik — Ndanai/Abosi, Chemagel, Kipsonoi, Kapletundo, and Rongena/Manaret — with jobs, training, scholarships, mentorship, and entrepreneurship opportunities.
+
+The Problem It Solves: Youth in rural constituencies like Sotik lack a centralized digital platform to find employment opportunities. Most opportunities are shared through word of mouth, leaving many youth out. AJIRA SOTIK bridges this gap.
+
+🛠️ HOW WE BUILT IT (Tech Stack)
+Technology	Purpose
+Next.js 14 (App Router)	Full-stack React framework — handles both frontend pages and backend API routes in one project
+TypeScript	Type-safe JavaScript — catches bugs at compile time, not runtime
+Tailwind CSS	Utility-first CSS framework for responsive, modern UI design
+Prisma ORM	Database toolkit — auto-generates type-safe database queries from our schema
+SQLite	Lightweight file-based database (stored as dev.db) — no separate database server needed
+bcryptjs	Password hashing library — secures user passwords with one-way encryption
+jsonwebtoken (JWT)	Stateless authentication — generates signed tokens to verify user identity
+Nodemailer	Email sending — used for verification codes via SMTP/Gmail
+TOTP (custom)	Two-Factor Authentication — built from scratch using Node.js crypto module, compatible with Google Authenticator
+Lucide React	Icon library for the UI
+React Hook Form + Zod	Form handling and validation
+date-fns	Date formatting utilities
+Why Next.js? It lets us write both the frontend (React pages) and backend (API routes) in one codebase. No need for a separate Express server. The App Router uses the src/app/ directory where each folder becomes a URL route automatically.
+
+Why Prisma + SQLite? Prisma gives us type-safe database access — if we write a wrong query, TypeScript catches it before runtime. SQLite was chosen for simplicity during development (just a single file), but it can be swapped to PostgreSQL for production.
+
+📁 PROJECT STRUCTURE
+src/
+├── app/                    # All pages and API routes (Next.js App Router)
+│   ├── page.tsx            # Homepage (landing page)
+│   ├── layout.tsx          # Shared layout (Navbar + Footer on every page)
+│   ├── globals.css         # Global styles (Tailwind)
+│   ├── auth/               # Login & Registration pages
+│   │   ├── login/
+│   │   └── register/
+│   ├── dashboard/          # Youth dashboard
+│   ├── admin/              # Admin panel
+│   ├── manager/            # Manager panel
+│   ├── employer/           # Employer dashboard
+│   ├── jobs/               # Job listings + job details + casual jobs
+│   ├── training/           # Training programs page
+│   ├── scholarships/       # Scholarships page
+│   ├── cv-builder/         # CV builder tool
+│   ├── forum/              # Community forum
+│   ├── mentorship/         # Mentorship program
+│   ├── startups/           # Startup ideas hub
+│   ├── freelancing/        # Freelancing resources
+│   ├── leaderboard/        # Points leaderboard
+│   ├── success-stories/    # Success stories
+│   ├── entrepreneurship/   # Entrepreneurship resources
+│   ├── about/              # About page
+│   └── api/                # Backend API routes
+│       ├── auth/           # login, register, logout, me
+│       ├── admin/          # stats, users, employers, jobs, posts, pending, managers, 2fa
+│       ├── jobs/           # public job listing & details
+│       ├── applications/   # job applications
+│       ├── employer/       # talent search
+│       ├── forum/          # forum posts
+│       ├── mentors/        # mentor listings
+│       ├── scholarships/   # scholarship data
+│       ├── training/       # training data
+│       ├── startups/       # startup submissions
+│       ├── leaderboard/    # points ranking
+│       ├── posts/          # public posts
+│       ├── casual-jobs/    # casual job listings
+│       ├── success-stories/
+│       └── user/           # user profile
+├── components/             # Reusable UI components
+│   ├── Navbar.tsx          # Navigation bar (shows different links based on role)
+│   ├── Footer.tsx          # Footer
+│   ├── HeroSection.tsx     # Landing page hero banner
+│   ├── FeaturesSection.tsx # Features overview
+│   ├── StatsSection.tsx    # Platform statistics
+│   ├── LatestOpportunities.tsx
+│   ├── TestimonialSection.tsx
+│   ├── CTASection.tsx
+│   ├── NewsletterSignup.tsx
+│   ├── OpportunityCard.tsx
+│   └── SearchBar.tsx
+└── lib/                    # Utility libraries
+    ├── auth.ts             # JWT + bcrypt functions
+    ├── db.ts               # Prisma database client (singleton)
+    ├── email.ts            # Nodemailer email sending
+    ├── totp.ts             # TOTP 2FA algorithm
+    └── utils.ts            # Helper functions (formatDate, wards list, etc.)
+
+prisma/
+└── schema.prisma           # Database schema (17 models)
+🔐 AUTHENTICATION SYSTEM — How Login Works
+Step-by-step flow:
+Registration (Youth):
+
+User fills the registration form (name, email, phone, password, gender, age, ward, location, education, skills, interests)
+Frontend sends POST /api/auth/register
+Server validates required fields
+Checks if email already exists in database
+Password is hashed with bcrypt (12 salt rounds) — the original password is never stored
+User record created in database with 10 starting points
+Server generates a JWT token containing {id, email, role: "YOUTH"}
+Token is set as an httpOnly cookie named auth-token (expires in 7 days)
+User is redirected to their dashboard
+Login:
+
+User enters email + password
+Frontend sends POST /api/auth/login
+Server searches 3 tables sequentially: User → Employer → Admin
+When found, uses bcrypt.compare() to verify the password against the stored hash
+For employers: checks isApproved — blocked if not approved by admin
+For admins: returns totpEnabled flag so frontend knows to show 2FA prompt
+Generates JWT → sets httpOnly cookie → returns user data + role
+Session Checking (every page load):
+
+Navbar component calls GET /api/auth/me
+Server reads auth-token cookie → verifies JWT signature
+Returns {loggedIn: true/false, role: "YOUTH/EMPLOYER/ADMIN/MANAGER"}
+Navbar shows different buttons based on role (Dashboard link goes to /admin, /manager, or /dashboard)
+Why httpOnly cookies? JavaScript cannot read httpOnly cookies — this prevents XSS attacks (Cross-Site Scripting) from stealing the token. The cookie is automatically sent with every request.
+
+👥 FOUR USER ROLES
+1. YOUTH (Default Role)
+Register: Open registration with personal details, education, skills
+Dashboard: View applications, points, quick actions
+Can do: Search/apply for jobs, browse training/scholarships, build CV, post in forum, book mentors, submit startup ideas, view leaderboard
+2. EMPLOYER
+Register: Separate registration form (/auth/register/employer) with company details
+Requires approval: Admin must approve before employer can log in
+Dashboard: Post jobs (need admin approval), search talent by skills/ward/education
+Why approval? Prevents fake companies from scamming youth
+3. MANAGER (Sub-Admin)
+Created by Admin — cannot self-register
+Limited powers: Can create posts (need admin approval), view users
+Requires 2FA: Must verify with Google Authenticator + email code for sensitive actions
+Maker-Checker pattern: Manager proposes → Admin approves
+4. ADMIN (Full Control)
+Highest privilege — manages everything
+Can: Approve employers, approve jobs, publish posts directly, verify users, create managers, view all stats
+2FA optional but recommended: Google Authenticator support
+Sees pending actions from managers and approves/rejects them
+🔒 TWO-FACTOR AUTHENTICATION (2FA) — How It Works
+We built TOTP (Time-based One-Time Password) from scratch using Node.js crypto module:
+
+Setup: Server generates a random 20-byte secret → encodes it as Base32
+Google Authenticator: The secret is formatted as an otpauth:// URI that Google Authenticator understands
+Code Generation:
+Takes current time → divides by 30 (new code every 30 seconds)
+Creates HMAC-SHA1 hash using the secret key
+Truncates the hash to get a 6-digit number
+Verification: Server generates the expected code and compares. Checks ±1 time step to handle clock drift (±30 seconds tolerance)
+Manager 2-step verification: TOTP code (Google Auth) → then email verification code
+
+🗄️ DATABASE — 17 Models in Prisma
+Model	Purpose
+User	Youth profiles — personal info, education, skills, points, verification status
+Employer	Company profiles — company name, description, approval status
+Admin	Admin & Manager accounts — includes TOTP secret for 2FA
+Job	Job listings — linked to employer, requires approval
+CasualJob	Community-posted casual work (day jobs)
+Application	Job applications — links user to job with cover letter and status
+Post	Platform announcements, vacancies, news — created by admin/managers
+PendingAction	Manager action queue — stores proposed changes awaiting admin approval
+Training	Training programs — online/in-person, with enrollment links
+Scholarship	Scholarships — eligibility, amounts, deadlines
+StartupIdea	Youth startup submissions — with admin feedback
+ForumPost	Community forum posts — with likes and categories
+ForumComment	Comments on forum posts
+Mentor	Mentor profiles — profession, expertise, availability
+MentorshipBooking	Mentorship session bookings
+Badge	User achievement badges — verified skills/certificates
+Notification	User notifications
+Newsletter	Email newsletter records
+SuccessStory	Published youth success stories
+Announcement	Platform-wide announcements
+SavedOpportunity	Bookmarked jobs/training/scholarships
+TalentSearch	Employer search history
+Prisma Singleton Pattern: In development, Next.js hot-reloads modules, which would create a new database connection each time. We store the Prisma client on globalThis so it's reused across reloads — preventing connection exhaustion.
+
+⭐ ALL PLATFORM FEATURES
+1. Job Search & Apply
+Youth can browse jobs filtered by type (Full-time, Part-time, Casual, Internship), ward, and keyword search. They can view job details and apply with a cover letter. Applications are tracked with statuses: PENDING → REVIEWED → SHORTLISTED/REJECTED/ACCEPTED.
+
+2. Casual Jobs
+Separate from formal jobs — community members can post day labor opportunities (e.g., farm work, construction). Shows workers needed, pay, and contact phone.
+
+3. CV Builder
+A client-side tool with 3 templates (Graduate, Technical, Internship). Users fill in personal info, education, experience, skills, and references. Generates a formatted preview and supports print/download. All processing is client-side — no data sent to server (privacy-first design).
+
+4. Training Programs
+Lists available training opportunities — online courses, vocational training, workshops. Includes enrollment links, dates, and location/ward filtering.
+
+5. Scholarships
+Lists scholarships and grants with eligibility criteria, amounts, application links, and deadlines.
+
+6. Community Forum
+Youth can create discussion posts, categorize them, like posts, and comment. Builds community engagement.
+
+7. Mentorship Program
+Browse professional mentors by expertise. Book mentorship sessions with a date and message. Mentors have availability status.
+
+8. Startup Ideas Hub
+Youth submit entrepreneurship ideas with descriptions and funding needs. Admin provides feedback. Status tracking: SUBMITTED → REVIEWED → FUNDED.
+
+9. Freelancing Resources
+Information about remote work and gig economy opportunities for youth.
+
+10. Leaderboard & Points
+Gamification system — youth earn points for registering (10 pts), applying for jobs, completing profiles, participating in training. Leaderboard shows top-ranked youth.
+
+11. Employer Talent Search
+Approved employers can search the youth database by ward, skills, education level, and keywords. View candidate profiles with verification badges.
+
+12. Success Stories
+Published stories of youth who found employment through the platform — inspires others.
+
+13. Newsletter Signup
+Users can subscribe to email updates about new opportunities.
+
+14. Admin Content Management
+Admin publishes announcements, vacancy alerts, and news. Supports image upload (base64, max 2MB).
+
+15. Manager Approval Workflow
+Maker-checker pattern — managers propose content changes, admin reviews and approves/rejects.
+
+🚀 KEY INTERVIEW TALKING POINTS
+"We chose Next.js App Router" — because it combines frontend and backend in one project, reducing deployment complexity
+"We implemented TOTP from scratch" — demonstrates deep understanding of cryptographic algorithms, not just using libraries
+"We used the maker-checker pattern" — adds accountability for content management (manager proposes, admin approves)
+"Security was a priority" — bcrypt for passwords, httpOnly JWT cookies, employer approval gates, job approval gates
+"Gamification drives engagement" — points system encourages youth to actively use the platform
+"Ward-based filtering" — the platform is localized to Sotik's 5 wards, making opportunities hyperlocal and relevant
+"Prisma provides type safety" — database queries are validated at compile time by TypeScript
+"The CV builder is privacy-first" — works entirely client-side, no personal data sent to servers
+Good luck tomorrow — you've got this! 💪
+

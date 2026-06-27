@@ -2,19 +2,14 @@ import Link from "next/link";
 import { Briefcase, Mail, Phone, MapPin, Facebook, Twitter, MessageCircle } from "lucide-react";
 
 const quickLinks = [
-  { href: "/jobs", label: "Jobs" },
-  { href: "/training", label: "Training" },
-  { href: "/scholarships", label: "Scholarships" },
-  { href: "/freelancing", label: "Freelancing" },
-  { href: "/forum", label: "Forum" },
+  { href: "/auth/register", label: "Register" },
+  { href: "/auth/login", label: "Login" },
+  { href: "/about", label: "About" },
 ];
 
 const resources = [
-  { href: "/cv-builder", label: "CV Builder" },
-  { href: "/mentorship", label: "Mentorship" },
-  { href: "/startups", label: "Startup Hub" },
-  { href: "/training", label: "Digital Skills" },
-  { href: "/success-stories", label: "Success Stories" },
+  { href: "/dashboard", label: "My Profile" },
+  { href: "/dashboard", label: "My Qualifications" },
 ];
 
 const socialLinks = [

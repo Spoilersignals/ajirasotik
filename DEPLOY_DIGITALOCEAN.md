@@ -42,7 +42,7 @@ git push -u origin main
 
 SSH into your Droplet:
 ```bash
-ssh root@YOUR_DROPLET_IP
+ssh root@46.101.252.25
 ```
 
 ### Install Node.js 20:
@@ -61,10 +61,13 @@ apt-get install -y nginx
 
 ### Clone your project:
 ```bash
+mkdir -p /var/www
 cd /var/www
-git clone https://github.com/Spoilersignals/ajirasotik.git
+git clone https://github.com/Spoilersignals/ajirasotik.git ajira-sotik
 cd ajira-sotik
 ```
+
+> `/var/www` is the standard web directory on Linux servers. `mkdir -p` creates it if it doesn't exist.
 
 ### Set up environment variables:
 ```bash
@@ -122,7 +125,7 @@ Paste this:
 ```nginx
 server {
     listen 80;
-    server_name ajirasotik.co.ke www.ajirasotik.co.ke;
+    server_name ajirasotik.com www.ajirasotik.com;
 
     location / {
         proxy_pass http://localhost:3000;
@@ -148,24 +151,31 @@ systemctl restart nginx
 
 ---
 
-## Step 5: Connect Cloudflare Domain
+## Step 5: Connect Your Domain (ajirasotik.com on Cloudflare)
+
+Since you bought the domain directly on Cloudflare, DNS is already managed there — no nameserver changes needed.
 
 ### In Cloudflare Dashboard:
 
-1. Go to your domain → **DNS**
-2. Add these records:
+1. Log in to https://dash.cloudflare.com
+2. Click on **ajirasotik.com**
+3. Go to **DNS** → **Records**
+4. Delete any existing A or CNAME records if present
+5. Click **Add Record** and add these two:
 
-| Type | Name | Content | Proxy |
-|------|------|---------|-------|
-| A | `@` | `YOUR_DROPLET_IP` | ☁️ Proxied |
-| A | `www` | `YOUR_DROPLET_IP` | ☁️ Proxied |
+| Type | Name | Content | Proxy | TTL |
+|------|------|---------|-------|-----|
+| A | `@` | `46.101.252.25` | ☁️ Proxied | Auto |
+| A | `www` | `46.101.252.25` | ☁️ Proxied | Auto |
 
-3. Go to **SSL/TLS** → Set mode to **Full**
+> Replace `46.101.252.25` with your actual Droplet IP if it's different.
 
-### SSL Certificate (on your Droplet):
+6. Go to **SSL/TLS** → **Overview** → Set encryption mode to **Full**
+7. Go to **SSL/TLS** → **Edge Certificates** → Enable **Always Use HTTPS**
 
-Since Cloudflare handles SSL, your Nginx config above (port 80) is fine.
-Cloudflare proxies HTTPS traffic and forwards it as HTTP to your server.
+### That's it for SSL!
+
+Cloudflare handles HTTPS automatically. Visitors go to `https://ajirasotik.com` → Cloudflare encrypts it → forwards to your Nginx on port 80. No certificates needed on your server.
 
 ---
 
@@ -240,5 +250,5 @@ tail -f /var/log/nginx/access.log
 |------|------|
 | DigitalOcean Droplet | $6/month |
 | Cloudflare (DNS + SSL) | Free |
-| Domain (.co.ke) | ~$6/year |
-| **Total** | **~$78/year (KSh ~10,000/year)** |
+| Domain (ajirasotik.com via Cloudflare) | ~$10/year |
+| **Total** | **~$82/year (KSh ~10,600/year)** |

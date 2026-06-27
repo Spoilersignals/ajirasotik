@@ -33,9 +33,7 @@ export default function LoginPage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Login failed");
       
-      if (data.role === "EMPLOYER") {
-        router.push("/employer/dashboard");
-      } else if (data.role === "ADMIN") {
+      if (data.role === "ADMIN") {
         router.push("/admin");
       } else if (data.role === "MANAGER") {
         router.push("/manager");
@@ -98,14 +96,10 @@ export default function LoginPage() {
             </button>
           </form>
 
-          <div className="mt-6 pt-6 border-t text-center space-y-2">
+          <div className="mt-6 pt-6 border-t text-center">
             <p className="text-sm text-gray-600">
               Don&apos;t have an account?{" "}
-              <Link href="/auth/register" className="text-primary-600 hover:underline font-medium">Register as Youth</Link>
-            </p>
-            <p className="text-sm text-gray-600">
-              Are you an employer?{" "}
-              <Link href="/auth/register/employer" className="text-secondary-600 hover:underline font-medium">Register as Employer</Link>
+              <Link href="/auth/register" className="text-primary-600 hover:underline font-medium">Register</Link>
             </p>
           </div>
         </div>

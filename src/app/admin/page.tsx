@@ -1,20 +1,25 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
 import { useRouter } from "next/navigation";
 import {
-  Users, Building2, Briefcase, FileText, Shield, Settings, Eye,
-  CheckCircle, XCircle, Loader2, Plus, Search, LogOut, BarChart3,
-  UserPlus, Lock, Mail, Key, Trash2, ChevronRight, Bell, X, Image,
+  Users, Briefcase, FileText, Shield, Eye, CheckCircle, XCircle,
+  Loader2, Plus, Search, LogOut, BarChart3, UserPlus, Lock, Mail,
+  Key, Trash2, ChevronRight, Bell, X, Image, MapPin, ChevronDown,
+  ChevronUp, RefreshCw, TrendingUp, UserCheck, Calendar, Award,
 } from "lucide-react";
 
-type Tab = "overview" | "users" | "employers" | "jobs" | "posts" | "pending" | "managers" | "settings";
+type Tab = "overview" | "members" | "by-profession" | "by-ward" | "posts" | "pending" | "managers" | "settings";
 
 interface Stats {
-  totalUsers: number; totalEmployers: number; totalJobs: number;
-  totalApplications: number; pendingEmployers: number; pendingJobs: number;
+  totalUsers: number;
+  newToday: number;
+  loginsToday: number;
   wardDistribution: { ward: string; count: number }[];
+  professionDistribution: { profession: string; count: number }[];
   skillsDistribution: { skill: string; count: number }[];
+  dailyRegistrations: { date: string; count: number }[];
+  dailyLogins: { date: string; count: number }[];
 }
 
 export default function AdminDashboard() {
@@ -23,15 +28,13 @@ export default function AdminDashboard() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [loading, setLoading] = useState(true);
   const [users, setUsers] = useState<any[]>([]);
-  const [employers, setEmployers] = useState<any[]>([]);
-  const [jobs, setJobs] = useState<any[]>([]);
   const [posts, setPosts] = useState<any[]>([]);
   const [pending, setPending] = useState<any[]>([]);
   const [managers, setManagers] = useState<any[]>([]);
   const [selectedUser, setSelectedUser] = useState<any>(null);
   const [search, setSearch] = useState("");
   const [wardFilter, setWardFilter] = useState("");
-  const [statusFilter, setStatusFilter] = useState("all");
+  const [professionFilter, setProfessionFilter] = useState("");
   const [msg, setMsg] = useState("");
   const [totpEnabled, setTotpEnabled] = useState(false);
   const [totpSecret, setTotpSecret] = useState("");
@@ -39,46 +42,43 @@ export default function AdminDashboard() {
   const [totpCode, setTotpCode] = useState("");
   const [newPost, setNewPost] = useState({ title: "", content: "", category: "ANNOUNCEMENT", imageUrl: "" });
   const [newManager, setNewManager] = useState({ fullName: "", email: "", password: "" });
-  const handlePostImage = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 2 * 1024 * 1024) { setMsg("Image must be under 2MB"); return; }
-    const reader = new FileReader();
-    reader.onload = () => setNewPost(p => ({ ...p, imageUrl: reader.result as string }));
-    reader.readAsDataURL(file);
-  };
   const [actionLoading, setActionLoading] = useState("");
+  const [expandedProfession, setExpandedProfession] = useState<string | null>(null);
+  const [expandedWard, setExpandedWard] = useState<string | null>(null);
+  const [professionUsers, setProfessionUsers] = useState<Record<string, any[]>>({});
+  const [wardUsers, setWardUsers] = useState<Record<string, any[]>>({});
+  const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
   const WARDS = ["Ndanai / Abosi", "Chemagel", "Kipsonoi", "Kapletundo", "Rongena / Manaret"];
 
-  useEffect(() => {
-    fetch("/api/admin/stats")
-      .then(r => r.json())
-      .then(data => { if (data.error) { router.push("/auth/login"); return; } setStats(data); })
-      .catch(() => router.push("/auth/login"))
-      .finally(() => setLoading(false));
+  const fetchStats = useCallback(async () => {
+    try {
+      const res = await fetch("/api/admin/stats");
+      const data = await res.json();
+      if (data.error) { router.push("/auth/login"); return; }
+      setStats(data);
+    } catch { router.push("/auth/login"); }
   }, [router]);
+
+  useEffect(() => {
+    fetchStats().finally(() => setLoading(false));
+  }, [fetchStats]);
+
+  // Live refresh every 30 seconds
+  useEffect(() => {
+    intervalRef.current = setInterval(fetchStats, 30000);
+    return () => { if (intervalRef.current) clearInterval(intervalRef.current); };
+  }, [fetchStats]);
 
   const fetchUsers = useCallback(async () => {
     const params = new URLSearchParams();
     if (search) params.set("search", search);
     if (wardFilter) params.set("ward", wardFilter);
+    if (professionFilter) params.set("profession", professionFilter);
     const res = await fetch(`/api/admin/users?${params}`);
     const data = await res.json();
     setUsers(data.users || []);
-  }, [search, wardFilter]);
-
-  const fetchEmployers = useCallback(async () => {
-    const res = await fetch(`/api/admin/employers?status=${statusFilter}`);
-    const data = await res.json();
-    setEmployers(data.employers || []);
-  }, [statusFilter]);
-
-  const fetchJobs = useCallback(async () => {
-    const res = await fetch(`/api/admin/jobs?status=${statusFilter}`);
-    const data = await res.json();
-    setJobs(data.jobs || []);
-  }, [statusFilter]);
+  }, [search, wardFilter, professionFilter]);
 
   const fetchPosts = useCallback(async () => {
     const res = await fetch("/api/admin/posts");
@@ -98,33 +98,30 @@ export default function AdminDashboard() {
     setManagers(data.managers || []);
   }, []);
 
+  const fetchUsersByProfession = async (profession: string) => {
+    if (professionUsers[profession]) return;
+    const res = await fetch(`/api/admin/users?profession=${encodeURIComponent(profession)}&limit=100`);
+    const data = await res.json();
+    setProfessionUsers((prev) => ({ ...prev, [profession]: data.users || [] }));
+  };
+
+  const fetchUsersByWard = async (ward: string) => {
+    if (wardUsers[ward]) return;
+    const res = await fetch(`/api/admin/users?ward=${encodeURIComponent(ward)}&limit=100`);
+    const data = await res.json();
+    setWardUsers((prev) => ({ ...prev, [ward]: data.users || [] }));
+  };
+
   useEffect(() => {
-    if (tab === "users") fetchUsers();
-    if (tab === "employers") fetchEmployers();
-    if (tab === "jobs") fetchJobs();
+    if (tab === "members") fetchUsers();
     if (tab === "posts") fetchPosts();
     if (tab === "pending") fetchPending();
     if (tab === "managers") fetchManagers();
-  }, [tab, fetchUsers, fetchEmployers, fetchJobs, fetchPosts, fetchPending, fetchManagers]);
+  }, [tab, fetchUsers, fetchPosts, fetchPending, fetchManagers]);
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/");
-  };
-
-  const approveEmployer = async (id: string, approve: boolean) => {
-    setActionLoading(id);
-    await fetch(`/api/admin/employers/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ isApproved: approve }) });
-    fetchEmployers();
-    setActionLoading("");
-  };
-
-  const approveJob = async (id: string, approve: boolean) => {
-    setActionLoading(id);
-    await fetch(`/api/admin/jobs/${id}`, { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ isApproved: approve }) });
-    fetchJobs();
-    if (stats) fetch("/api/admin/stats").then(r => r.json()).then(setStats);
-    setActionLoading("");
   };
 
   const handleVerifyUser = async (id: string) => {
@@ -133,6 +130,15 @@ export default function AdminDashboard() {
     fetchUsers();
     setSelectedUser(null);
     setActionLoading("");
+  };
+
+  const handlePostImage = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) { setMsg("Image must be under 2MB"); return; }
+    const reader = new FileReader();
+    reader.onload = () => setNewPost((p) => ({ ...p, imageUrl: reader.result as string }));
+    reader.readAsDataURL(file);
   };
 
   const createPost = async () => {
@@ -195,14 +201,32 @@ export default function AdminDashboard() {
 
   const tabs: { id: Tab; label: string; icon: any }[] = [
     { id: "overview", label: "Overview", icon: BarChart3 },
-    { id: "users", label: "Users", icon: Users },
-    { id: "employers", label: "Employers", icon: Building2 },
-    { id: "jobs", label: "Jobs", icon: Briefcase },
+    { id: "members", label: "Members", icon: Users },
+    { id: "by-profession", label: "By Profession", icon: Briefcase },
+    { id: "by-ward", label: "By Ward", icon: MapPin },
     { id: "posts", label: "Posts", icon: FileText },
     { id: "pending", label: "Pending", icon: Bell },
     { id: "managers", label: "Managers", icon: UserPlus },
     { id: "settings", label: "2FA Settings", icon: Lock },
   ];
+
+  // Chart helpers
+  const last14Reg = stats.dailyRegistrations.slice(-14);
+  const last14Login = stats.dailyLogins.slice(-14);
+  const maxReg = Math.max(...last14Reg.map((d) => d.count), 1);
+  const maxLogin = Math.max(...last14Login.map((d) => d.count), 1);
+
+  const BarChart = ({ data, max, color }: { data: { date: string; count: number }[]; max: number; color: string }) => (
+    <div className="flex items-end gap-1 h-40">
+      {data.map((d) => (
+        <div key={d.date} className="flex-1 flex flex-col items-center gap-1">
+          <span className="text-xs text-gray-500 font-medium">{d.count}</span>
+          <div className="w-full rounded-t" style={{ height: `${(d.count / max) * 100}%`, minHeight: d.count > 0 ? "4px" : "1px", backgroundColor: color }} />
+          <span className="text-[9px] text-gray-400 -rotate-45 origin-top-left whitespace-nowrap">{d.date.slice(5)}</span>
+        </div>
+      ))}
+    </div>
+  );
 
   return (
     <div className="min-h-screen bg-gray-100">
@@ -211,6 +235,9 @@ export default function AdminDashboard() {
           <div className="flex items-center gap-3">
             <Shield className="w-6 h-6 text-primary-400" />
             <h1 className="text-lg font-bold">AJIRA SOTIK Admin</h1>
+            <span className="text-xs bg-green-500/20 text-green-400 px-2 py-0.5 rounded flex items-center gap-1">
+              <RefreshCw className="w-3 h-3" /> Live
+            </span>
           </div>
           <button onClick={handleLogout} className="flex items-center gap-2 text-gray-400 hover:text-white text-sm">
             <LogOut className="w-4 h-4" /> Logout
@@ -220,11 +247,10 @@ export default function AdminDashboard() {
 
       <div className="max-w-7xl mx-auto px-4 py-6">
         <div className="flex gap-2 overflow-x-auto mb-6 pb-2">
-          {tabs.map(t => (
+          {tabs.map((t) => (
             <button key={t.id} onClick={() => { setTab(t.id); setMsg(""); }}
               className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition ${tab === t.id ? "bg-primary-600 text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}>
               <t.icon className="w-4 h-4" /> {t.label}
-              {t.id === "pending" && pending.length > 0 && <span className="bg-red-500 text-white text-xs px-1.5 py-0.5 rounded-full">{pending.length}</span>}
             </button>
           ))}
         </div>
@@ -234,51 +260,64 @@ export default function AdminDashboard() {
         {/* OVERVIEW */}
         {tab === "overview" && (
           <>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-              {[
-                { icon: Users, value: stats.totalUsers, label: "Registered Youth", color: "text-primary-600" },
-                { icon: Building2, value: stats.totalEmployers, label: "Employers", color: "text-secondary-600" },
-                { icon: Briefcase, value: stats.totalJobs, label: "Jobs Posted", color: "text-amber-600" },
-                { icon: FileText, value: stats.totalApplications, label: "Applications", color: "text-purple-600" },
-              ].map(s => (
-                <div key={s.label} className="card">
-                  <s.icon className={`w-8 h-8 ${s.color} mb-2`} />
-                  <p className="text-3xl font-bold text-gray-900">{s.value}</p>
-                  <p className="text-sm text-gray-500">{s.label}</p>
-                </div>
-              ))}
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8">
+              <div className="card">
+                <Users className="w-8 h-8 text-primary-600 mb-2" />
+                <p className="text-3xl font-bold text-gray-900">{stats.totalUsers}</p>
+                <p className="text-sm text-gray-500">Total Members</p>
+              </div>
+              <div className="card">
+                <TrendingUp className="w-8 h-8 text-green-600 mb-2" />
+                <p className="text-3xl font-bold text-gray-900">{stats.newToday}</p>
+                <p className="text-sm text-gray-500">New Today</p>
+              </div>
+              <div className="card">
+                <UserCheck className="w-8 h-8 text-blue-600 mb-2" />
+                <p className="text-3xl font-bold text-gray-900">{stats.loginsToday}</p>
+                <p className="text-sm text-gray-500">Logins Today</p>
+              </div>
             </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-8">
-              <div className="card border-l-4 border-amber-500 cursor-pointer hover:shadow-lg" onClick={() => { setTab("employers"); setStatusFilter("pending"); }}>
-                <h3 className="font-semibold text-gray-900 mb-2">Pending Employer Approvals</h3>
-                <p className="text-3xl font-bold text-amber-600">{stats.pendingEmployers}</p>
+              <div className="card">
+                <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+                  <Calendar className="w-5 h-5 text-primary-600" /> Daily Registrations (14 days)
+                </h3>
+                <BarChart data={last14Reg} max={maxReg} color="#0ea5e9" />
               </div>
-              <div className="card border-l-4 border-blue-500 cursor-pointer hover:shadow-lg" onClick={() => { setTab("jobs"); setStatusFilter("pending"); }}>
-                <h3 className="font-semibold text-gray-900 mb-2">Pending Job Approvals</h3>
-                <p className="text-3xl font-bold text-blue-600">{stats.pendingJobs}</p>
+              <div className="card">
+                <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2">
+                  <UserCheck className="w-5 h-5 text-secondary-600" /> Daily Logins (14 days)
+                </h3>
+                <BarChart data={last14Login} max={maxLogin} color="#8b5cf6" />
               </div>
             </div>
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               <div className="card">
-                <h3 className="font-semibold text-gray-900 mb-4">Youth by Ward</h3>
+                <h3 className="font-semibold text-gray-900 mb-4">Members by Ward</h3>
                 <div className="space-y-3">
-                  {stats.wardDistribution.map(w => (
+                  {stats.wardDistribution.map((w) => (
                     <div key={w.ward} className="flex items-center gap-3">
                       <span className="text-sm text-gray-600 w-36 truncate">{w.ward}</span>
-                      <div className="flex-1 bg-gray-100 rounded-full h-4"><div className="bg-primary-500 rounded-full h-4" style={{ width: `${(w.count / Math.max(...stats.wardDistribution.map(x => x.count), 1)) * 100}%` }} /></div>
+                      <div className="flex-1 bg-gray-100 rounded-full h-4">
+                        <div className="bg-primary-500 rounded-full h-4" style={{ width: `${(w.count / Math.max(...stats.wardDistribution.map((x) => x.count), 1)) * 100}%` }} />
+                      </div>
                       <span className="text-sm font-medium w-8">{w.count}</span>
                     </div>
                   ))}
                 </div>
               </div>
               <div className="card">
-                <h3 className="font-semibold text-gray-900 mb-4">Top Skills</h3>
+                <h3 className="font-semibold text-gray-900 mb-4">Members by Profession</h3>
                 <div className="space-y-3">
-                  {stats.skillsDistribution.slice(0, 8).map(s => (
-                    <div key={s.skill} className="flex items-center gap-3">
-                      <span className="text-sm text-gray-600 w-36 truncate">{s.skill}</span>
-                      <div className="flex-1 bg-gray-100 rounded-full h-4"><div className="bg-secondary-500 rounded-full h-4" style={{ width: `${(s.count / Math.max(...stats.skillsDistribution.map(x => x.count), 1)) * 100}%` }} /></div>
-                      <span className="text-sm font-medium w-8">{s.count}</span>
+                  {stats.professionDistribution.slice(0, 10).map((p) => (
+                    <div key={p.profession} className="flex items-center gap-3">
+                      <span className="text-sm text-gray-600 w-36 truncate">{p.profession}</span>
+                      <div className="flex-1 bg-gray-100 rounded-full h-4">
+                        <div className="bg-secondary-500 rounded-full h-4" style={{ width: `${(p.count / Math.max(...stats.professionDistribution.map((x) => x.count), 1)) * 100}%` }} />
+                      </div>
+                      <span className="text-sm font-medium w-8">{p.count}</span>
                     </div>
                   ))}
                 </div>
@@ -287,17 +326,21 @@ export default function AdminDashboard() {
           </>
         )}
 
-        {/* USERS */}
-        {tab === "users" && (
+        {/* MEMBERS */}
+        {tab === "members" && (
           <div className="space-y-4">
             <div className="flex flex-col sm:flex-row gap-3">
               <div className="relative flex-1">
                 <Search className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
-                <input className="input-field pl-10" placeholder="Search by name, email, skills..." value={search} onChange={e => setSearch(e.target.value)} onKeyDown={e => e.key === "Enter" && fetchUsers()} />
+                <input className="input-field pl-10" placeholder="Search by name, email, skills, profession..." value={search} onChange={(e) => setSearch(e.target.value)} onKeyDown={(e) => e.key === "Enter" && fetchUsers()} />
               </div>
-              <select className="input-field w-auto" value={wardFilter} onChange={e => { setWardFilter(e.target.value); }}>
+              <select className="input-field w-auto" value={wardFilter} onChange={(e) => setWardFilter(e.target.value)}>
                 <option value="">All Wards</option>
-                {WARDS.map(w => <option key={w} value={w}>{w}</option>)}
+                {WARDS.map((w) => <option key={w} value={w}>{w}</option>)}
+              </select>
+              <select className="input-field w-auto" value={professionFilter} onChange={(e) => setProfessionFilter(e.target.value)}>
+                <option value="">All Professions</option>
+                {stats.professionDistribution.map((p) => <option key={p.profession} value={p.profession}>{p.profession}</option>)}
               </select>
               <button onClick={fetchUsers} className="btn-primary flex items-center gap-2"><Search className="w-4 h-4" /> Search</button>
             </div>
@@ -305,30 +348,119 @@ export default function AdminDashboard() {
             <div className="card overflow-x-auto">
               <table className="w-full text-sm">
                 <thead><tr className="border-b text-left text-gray-500">
-                  <th className="pb-3 pr-4">Name</th><th className="pb-3 pr-4">Email</th><th className="pb-3 pr-4">Ward</th><th className="pb-3 pr-4">Skills</th><th className="pb-3 pr-4">Verified</th><th className="pb-3">Actions</th>
+                  <th className="pb-3 pr-4">Name</th><th className="pb-3 pr-4">Profession</th><th className="pb-3 pr-4">Ward</th><th className="pb-3 pr-4">Education</th><th className="pb-3 pr-4">Quals</th><th className="pb-3 pr-4">Verified</th><th className="pb-3">Actions</th>
                 </tr></thead>
                 <tbody>
-                  {users.map(u => (
+                  {users.map((u) => (
                     <tr key={u.id} className="border-b last:border-0 hover:bg-gray-50">
                       <td className="py-3 pr-4 font-medium">{u.fullName}</td>
-                      <td className="py-3 pr-4 text-gray-600">{u.email}</td>
+                      <td className="py-3 pr-4 text-gray-600">{u.profession || "-"}</td>
                       <td className="py-3 pr-4 text-gray-600">{u.ward}</td>
-                      <td className="py-3 pr-4 text-gray-600 max-w-[200px] truncate">{u.skills}</td>
+                      <td className="py-3 pr-4 text-gray-600">{u.educationLevel}</td>
+                      <td className="py-3 pr-4 text-gray-600">{u.qualifications?.length || 0}</td>
                       <td className="py-3 pr-4">{u.isVerified ? <CheckCircle className="w-4 h-4 text-green-500" /> : <XCircle className="w-4 h-4 text-gray-300" />}</td>
                       <td className="py-3"><button onClick={() => setSelectedUser(u)} className="text-primary-600 hover:underline flex items-center gap-1"><Eye className="w-4 h-4" /> View</button></td>
                     </tr>
                   ))}
-                  {users.length === 0 && <tr><td colSpan={6} className="py-8 text-center text-gray-500">No users found</td></tr>}
+                  {users.length === 0 && <tr><td colSpan={7} className="py-8 text-center text-gray-500">No members found</td></tr>}
                 </tbody>
               </table>
             </div>
           </div>
         )}
 
+        {/* BY PROFESSION */}
+        {tab === "by-profession" && (
+          <div className="space-y-4">
+            <h2 className="text-xl font-semibold text-gray-900 mb-2">Members Grouped by Profession</h2>
+            {stats.professionDistribution.map((p) => (
+              <div key={p.profession} className="card">
+                <button onClick={() => {
+                  const isOpen = expandedProfession === p.profession;
+                  setExpandedProfession(isOpen ? null : p.profession);
+                  if (!isOpen) fetchUsersByProfession(p.profession);
+                }} className="w-full flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <Briefcase className="w-5 h-5 text-primary-600" />
+                    <span className="font-semibold text-gray-900">{p.profession}</span>
+                    <span className="bg-primary-100 text-primary-700 text-xs px-2 py-0.5 rounded-full font-medium">{p.count} members</span>
+                  </div>
+                  {expandedProfession === p.profession ? <ChevronUp className="w-5 h-5 text-gray-400" /> : <ChevronDown className="w-5 h-5 text-gray-400" />}
+                </button>
+                {expandedProfession === p.profession && (
+                  <div className="mt-4 border-t pt-4">
+                    {professionUsers[p.profession] ? (
+                      <div className="space-y-2">
+                        {professionUsers[p.profession].map((u: any) => (
+                          <div key={u.id} className="flex items-center justify-between p-2 bg-gray-50 rounded">
+                            <div>
+                              <span className="font-medium text-sm">{u.fullName}</span>
+                              <span className="text-xs text-gray-500 ml-2">{u.ward}</span>
+                              <span className="text-xs text-gray-400 ml-2">{u.email}</span>
+                            </div>
+                            <button onClick={() => setSelectedUser(u)} className="text-primary-600 text-xs hover:underline">View</button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex justify-center py-4"><Loader2 className="w-5 h-5 animate-spin text-gray-400" /></div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+            {stats.professionDistribution.length === 0 && <p className="text-gray-500 text-center py-8">No members yet</p>}
+          </div>
+        )}
+
+        {/* BY WARD */}
+        {tab === "by-ward" && (
+          <div className="space-y-4">
+            <h2 className="text-xl font-semibold text-gray-900 mb-2">Members Grouped by Ward</h2>
+            {stats.wardDistribution.map((w) => (
+              <div key={w.ward} className="card">
+                <button onClick={() => {
+                  const isOpen = expandedWard === w.ward;
+                  setExpandedWard(isOpen ? null : w.ward);
+                  if (!isOpen) fetchUsersByWard(w.ward);
+                }} className="w-full flex items-center justify-between">
+                  <div className="flex items-center gap-3">
+                    <MapPin className="w-5 h-5 text-secondary-600" />
+                    <span className="font-semibold text-gray-900">{w.ward}</span>
+                    <span className="bg-secondary-100 text-secondary-700 text-xs px-2 py-0.5 rounded-full font-medium">{w.count} members</span>
+                  </div>
+                  {expandedWard === w.ward ? <ChevronUp className="w-5 h-5 text-gray-400" /> : <ChevronDown className="w-5 h-5 text-gray-400" />}
+                </button>
+                {expandedWard === w.ward && (
+                  <div className="mt-4 border-t pt-4">
+                    {wardUsers[w.ward] ? (
+                      <div className="space-y-2">
+                        {wardUsers[w.ward].map((u: any) => (
+                          <div key={u.id} className="flex items-center justify-between p-2 bg-gray-50 rounded">
+                            <div>
+                              <span className="font-medium text-sm">{u.fullName}</span>
+                              <span className="text-xs text-gray-500 ml-2">{u.profession || "—"}</span>
+                              <span className="text-xs text-gray-400 ml-2">{u.email}</span>
+                            </div>
+                            <button onClick={() => setSelectedUser(u)} className="text-primary-600 text-xs hover:underline">View</button>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <div className="flex justify-center py-4"><Loader2 className="w-5 h-5 animate-spin text-gray-400" /></div>
+                    )}
+                  </div>
+                )}
+              </div>
+            ))}
+            {stats.wardDistribution.length === 0 && <p className="text-gray-500 text-center py-8">No members yet</p>}
+          </div>
+        )}
+
         {/* USER DETAIL MODAL */}
         {selectedUser && (
           <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onClick={() => setSelectedUser(null)}>
-            <div className="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6" onClick={e => e.stopPropagation()}>
+            <div className="bg-white rounded-xl max-w-2xl w-full max-h-[90vh] overflow-y-auto p-6" onClick={(e) => e.stopPropagation()}>
               <div className="flex justify-between items-start mb-6">
                 <h2 className="text-xl font-bold text-gray-900">{selectedUser.fullName}</h2>
                 <button onClick={() => setSelectedUser(null)}><X className="w-5 h-5 text-gray-400" /></button>
@@ -340,22 +472,43 @@ export default function AdminDashboard() {
                 <div><span className="text-gray-500">Age:</span> <span className="font-medium">{selectedUser.age}</span></div>
                 <div><span className="text-gray-500">Ward:</span> <span className="font-medium">{selectedUser.ward}</span></div>
                 <div><span className="text-gray-500">Location:</span> <span className="font-medium">{selectedUser.location}</span></div>
+                <div><span className="text-gray-500">Profession:</span> <span className="font-medium">{selectedUser.profession || "—"}</span></div>
                 <div><span className="text-gray-500">Education:</span> <span className="font-medium">{selectedUser.educationLevel}</span></div>
                 <div><span className="text-gray-500">Course:</span> <span className="font-medium">{selectedUser.courseStudied}</span></div>
+                <div><span className="text-gray-500">Verified:</span> <span className="font-medium">{selectedUser.isVerified ? "Yes" : "No"}</span></div>
                 <div className="sm:col-span-2"><span className="text-gray-500">Skills:</span> <span className="font-medium">{selectedUser.skills}</span></div>
-                <div className="sm:col-span-2"><span className="text-gray-500">Career Interests:</span> <span className="font-medium">{selectedUser.careerInterests}</span></div>
                 {selectedUser.workExperience && <div className="sm:col-span-2"><span className="text-gray-500">Experience:</span> <span className="font-medium">{selectedUser.workExperience}</span></div>}
                 {selectedUser.bio && <div className="sm:col-span-2"><span className="text-gray-500">Bio:</span> <span className="font-medium">{selectedUser.bio}</span></div>}
-                <div><span className="text-gray-500">Points:</span> <span className="font-medium">{selectedUser.points}</span></div>
-                <div><span className="text-gray-500">Verified:</span> <span className="font-medium">{selectedUser.isVerified ? "Yes" : "No"}</span></div>
               </div>
 
+              {/* Qualifications */}
               <div className="mt-6 pt-4 border-t">
+                <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2"><Award className="w-4 h-4" /> Qualifications ({selectedUser.qualifications?.length || 0})</h3>
+                {selectedUser.qualifications?.length > 0 ? (
+                  <div className="space-y-2">
+                    {selectedUser.qualifications.map((q: any) => (
+                      <div key={q.id} className="p-3 bg-gray-50 rounded-lg">
+                        <p className="font-medium text-sm">{q.title}</p>
+                        <p className="text-xs text-gray-500">{q.institution}{q.year ? ` · ${q.year}` : ""}</p>
+                        {q.fileUrl && (
+                          <a href={q.fileUrl} target="_blank" rel="noopener noreferrer" className="text-primary-600 text-xs hover:underline flex items-center gap-1 mt-1">
+                            <FileText className="w-3 h-3" /> View Document
+                          </a>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="text-sm text-gray-400">No qualifications uploaded</p>
+                )}
+              </div>
+
+              {/* Documents */}
+              <div className="mt-4 pt-4 border-t">
                 <h3 className="font-semibold text-gray-900 mb-3">Documents</h3>
                 <div className="space-y-2">
                   <div className="flex items-center gap-3">{selectedUser.cvUrl ? <a href={selectedUser.cvUrl} className="text-primary-600 hover:underline flex items-center gap-1"><FileText className="w-4 h-4" /> View CV</a> : <span className="text-gray-400">No CV uploaded</span>}</div>
-                  <div className="flex items-center gap-3">{selectedUser.certificatesUrl ? <a href={selectedUser.certificatesUrl} className="text-primary-600 hover:underline flex items-center gap-1"><FileText className="w-4 h-4" /> View Certificates</a> : <span className="text-gray-400">No certificates uploaded</span>}</div>
-                  <div className="flex items-center gap-3">{selectedUser.profilePhoto ? <a href={selectedUser.profilePhoto} className="text-primary-600 hover:underline flex items-center gap-1"><Eye className="w-4 h-4" /> View Photo</a> : <span className="text-gray-400">No photo uploaded</span>}</div>
+                  <div className="flex items-center gap-3">{selectedUser.profilePhoto ? <a href={selectedUser.profilePhoto} className="text-primary-600 hover:underline flex items-center gap-1"><Eye className="w-4 h-4" /> View Photo</a> : <span className="text-gray-400">No photo</span>}</div>
                 </div>
               </div>
 
@@ -371,97 +524,25 @@ export default function AdminDashboard() {
           </div>
         )}
 
-        {/* EMPLOYERS */}
-        {tab === "employers" && (
-          <div className="space-y-4">
-            <div className="flex gap-2 mb-4">
-              {["all", "pending", "approved"].map(s => (
-                <button key={s} onClick={() => setStatusFilter(s)}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium capitalize ${statusFilter === s ? "bg-primary-600 text-white" : "bg-white text-gray-600"}`}>{s}</button>
-              ))}
-            </div>
-            <div className="card overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead><tr className="border-b text-left text-gray-500">
-                  <th className="pb-3 pr-4">Company</th><th className="pb-3 pr-4">Email</th><th className="pb-3 pr-4">Ward</th><th className="pb-3 pr-4">Status</th><th className="pb-3">Actions</th>
-                </tr></thead>
-                <tbody>
-                  {employers.map(e => (
-                    <tr key={e.id} className="border-b last:border-0 hover:bg-gray-50">
-                      <td className="py-3 pr-4 font-medium">{e.companyName}</td>
-                      <td className="py-3 pr-4 text-gray-600">{e.email}</td>
-                      <td className="py-3 pr-4 text-gray-600">{e.ward}</td>
-                      <td className="py-3 pr-4">{e.isApproved ? <span className="text-green-600 text-xs font-medium bg-green-50 px-2 py-1 rounded">Approved</span> : <span className="text-amber-600 text-xs font-medium bg-amber-50 px-2 py-1 rounded">Pending</span>}</td>
-                      <td className="py-3 flex gap-2">
-                        {!e.isApproved && <button onClick={() => approveEmployer(e.id, true)} disabled={actionLoading === e.id} className="text-green-600 hover:underline text-xs font-medium">Approve</button>}
-                        {e.isApproved && <button onClick={() => approveEmployer(e.id, false)} disabled={actionLoading === e.id} className="text-red-600 hover:underline text-xs font-medium">Revoke</button>}
-                      </td>
-                    </tr>
-                  ))}
-                  {employers.length === 0 && <tr><td colSpan={5} className="py-8 text-center text-gray-500">No employers found</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
-        {/* JOBS */}
-        {tab === "jobs" && (
-          <div className="space-y-4">
-            <div className="flex gap-2 mb-4">
-              {["all", "pending", "approved"].map(s => (
-                <button key={s} onClick={() => setStatusFilter(s)}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium capitalize ${statusFilter === s ? "bg-primary-600 text-white" : "bg-white text-gray-600"}`}>{s}</button>
-              ))}
-            </div>
-            <div className="card overflow-x-auto">
-              <table className="w-full text-sm">
-                <thead><tr className="border-b text-left text-gray-500">
-                  <th className="pb-3 pr-4">Title</th><th className="pb-3 pr-4">Type</th><th className="pb-3 pr-4">Ward</th><th className="pb-3 pr-4">Status</th><th className="pb-3">Actions</th>
-                </tr></thead>
-                <tbody>
-                  {jobs.map(j => (
-                    <tr key={j.id} className="border-b last:border-0 hover:bg-gray-50">
-                      <td className="py-3 pr-4 font-medium">{j.title}</td>
-                      <td className="py-3 pr-4 text-gray-600">{j.type?.replace("_", " ")}</td>
-                      <td className="py-3 pr-4 text-gray-600">{j.ward}</td>
-                      <td className="py-3 pr-4">{j.isApproved ? <span className="text-green-600 text-xs font-medium bg-green-50 px-2 py-1 rounded">Approved</span> : <span className="text-amber-600 text-xs font-medium bg-amber-50 px-2 py-1 rounded">Pending</span>}</td>
-                      <td className="py-3 flex gap-2">
-                        {!j.isApproved && <button onClick={() => approveJob(j.id, true)} disabled={actionLoading === j.id} className="text-green-600 hover:underline text-xs font-medium">Approve</button>}
-                        {j.isApproved && <button onClick={() => approveJob(j.id, false)} disabled={actionLoading === j.id} className="text-red-600 hover:underline text-xs font-medium">Reject</button>}
-                      </td>
-                    </tr>
-                  ))}
-                  {jobs.length === 0 && <tr><td colSpan={5} className="py-8 text-center text-gray-500">No jobs found</td></tr>}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-
         {/* POSTS */}
         {tab === "posts" && (
           <div className="space-y-6">
             <div className="card">
               <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2"><Plus className="w-5 h-5" /> Create Post</h3>
               <div className="space-y-3">
-                <input className="input-field" placeholder="Post title" value={newPost.title} onChange={e => setNewPost(p => ({ ...p, title: e.target.value }))} />
-                <textarea className="input-field" rows={4} placeholder="Post content..." value={newPost.content} onChange={e => setNewPost(p => ({ ...p, content: e.target.value }))} />
-                <select className="input-field" value={newPost.category} onChange={e => setNewPost(p => ({ ...p, category: e.target.value }))}>
+                <input className="input-field" placeholder="Post title" value={newPost.title} onChange={(e) => setNewPost((p) => ({ ...p, title: e.target.value }))} />
+                <textarea className="input-field" rows={4} placeholder="Post content..." value={newPost.content} onChange={(e) => setNewPost((p) => ({ ...p, content: e.target.value }))} />
+                <select className="input-field" value={newPost.category} onChange={(e) => setNewPost((p) => ({ ...p, category: e.target.value }))}>
                   <option value="ANNOUNCEMENT">Announcement</option>
-                  <option value="VACANCY">Vacancy</option>
                   <option value="NEWS">News</option>
                 </select>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1">
-                    <Image className="w-4 h-4 inline mr-1" />
-                    Post Image (optional)
-                  </label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1"><Image className="w-4 h-4 inline mr-1" />Post Image (optional)</label>
                   <input type="file" accept="image/*" onChange={handlePostImage} className="input-field text-sm" />
                   {newPost.imageUrl && (
                     <div className="mt-2 relative inline-block">
                       <img src={newPost.imageUrl} alt="Preview" className="h-24 rounded-lg object-cover" />
-                      <button type="button" onClick={() => setNewPost(p => ({ ...p, imageUrl: "" }))} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs">×</button>
+                      <button type="button" onClick={() => setNewPost((p) => ({ ...p, imageUrl: "" }))} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs">×</button>
                     </div>
                   )}
                 </div>
@@ -470,11 +551,10 @@ export default function AdminDashboard() {
                 </button>
               </div>
             </div>
-
             <div className="card">
               <h3 className="font-semibold text-gray-900 mb-4">All Posts</h3>
               <div className="space-y-3">
-                {posts.map(p => (
+                {posts.map((p) => (
                   <div key={p.id} className="border rounded-lg p-4 flex justify-between items-start">
                     <div>
                       <div className="flex items-center gap-2 mb-1">
@@ -502,7 +582,7 @@ export default function AdminDashboard() {
           <div className="card">
             <h3 className="font-semibold text-gray-900 mb-4">Pending Manager Actions</h3>
             <div className="space-y-3">
-              {pending.map(a => (
+              {pending.map((a) => (
                 <div key={a.id} className="border rounded-lg p-4">
                   <div className="flex justify-between items-start">
                     <div>
@@ -531,26 +611,25 @@ export default function AdminDashboard() {
             <div className="card">
               <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2"><UserPlus className="w-5 h-5" /> Create Manager Account</h3>
               <div className="space-y-3">
-                <input className="input-field" placeholder="Full Name" value={newManager.fullName} onChange={e => setNewManager(m => ({ ...m, fullName: e.target.value }))} />
-                <input className="input-field" type="email" placeholder="Email" value={newManager.email} onChange={e => setNewManager(m => ({ ...m, email: e.target.value }))} />
-                <input className="input-field" type="password" placeholder="Password" value={newManager.password} onChange={e => setNewManager(m => ({ ...m, password: e.target.value }))} />
+                <input className="input-field" placeholder="Full Name" value={newManager.fullName} onChange={(e) => setNewManager((m) => ({ ...m, fullName: e.target.value }))} />
+                <input className="input-field" type="email" placeholder="Email" value={newManager.email} onChange={(e) => setNewManager((m) => ({ ...m, email: e.target.value }))} />
+                <input className="input-field" type="password" placeholder="Password" value={newManager.password} onChange={(e) => setNewManager((m) => ({ ...m, password: e.target.value }))} />
                 <button onClick={createManager} disabled={actionLoading === "manager"} className="btn-primary flex items-center gap-2">
                   {actionLoading === "manager" ? <Loader2 className="w-4 h-4 animate-spin" /> : <UserPlus className="w-4 h-4" />} Create Manager
                 </button>
               </div>
             </div>
-
             <div className="card">
               <h3 className="font-semibold text-gray-900 mb-4">Manager Accounts</h3>
               <div className="space-y-3">
-                {managers.map(m => (
+                {managers.map((m) => (
                   <div key={m.id} className="border rounded-lg p-4 flex justify-between items-center">
                     <div>
                       <p className="font-medium">{m.fullName}</p>
                       <p className="text-sm text-gray-500">{m.email}</p>
                     </div>
                     <div className="flex items-center gap-2">
-                      {m.totpEnabled && <span className="text-xs bg-green-50 text-green-600 px-2 py-1 rounded">2FA Enabled</span>}
+                      {m.totpEnabled && <span className="text-xs bg-green-50 text-green-600 px-2 py-1 rounded">2FA</span>}
                       <span className="text-xs bg-blue-50 text-blue-600 px-2 py-1 rounded">Manager</span>
                     </div>
                   </div>
@@ -579,7 +658,7 @@ export default function AdminDashboard() {
                     <code className="bg-gray-100 px-4 py-2 rounded text-xs font-mono block break-all">{totpUri}</code>
                   </div>
                   <div className="flex gap-3">
-                    <input className="input-field w-40" placeholder="6-digit code" maxLength={6} value={totpCode} onChange={e => setTotpCode(e.target.value)} />
+                    <input className="input-field w-40" placeholder="6-digit code" maxLength={6} value={totpCode} onChange={(e) => setTotpCode(e.target.value)} />
                     <button onClick={verify2FA} className="btn-primary">Verify & Enable</button>
                   </div>
                 </div>
@@ -589,11 +668,10 @@ export default function AdminDashboard() {
                 </button>
               )}
             </div>
-
             <div className="card">
               <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2"><Mail className="w-5 h-5" /> Email Verification</h3>
               <p className="text-sm text-gray-600 mb-3">Email verification codes will be sent to your admin email when making changes.</p>
-              <p className="text-sm text-gray-500">Configure SMTP settings (SMTP_HOST, SMTP_USER, SMTP_PASS) in your environment variables. In development, codes are logged to the console.</p>
+              <p className="text-sm text-gray-500">Configure SMTP settings in your environment variables.</p>
             </div>
           </div>
         )}

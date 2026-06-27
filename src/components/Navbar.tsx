@@ -7,11 +7,6 @@ import { cn } from "@/lib/utils";
 
 const navLinks = [
   { href: "/", label: "Home" },
-  { href: "/jobs", label: "Jobs" },
-  { href: "/training", label: "Training" },
-  { href: "/scholarships", label: "Scholarships" },
-  { href: "/freelancing", label: "Freelancing" },
-  { href: "/forum", label: "Forum" },
   { href: "/about", label: "About" },
 ];
 
@@ -32,6 +27,7 @@ export default function Navbar() {
 
   const dashboardHref =
     role === "ADMIN" ? "/admin" : role === "MANAGER" ? "/manager" : "/dashboard";
+
 
   function handleLogout() {
     fetch("/api/auth/logout", { method: "POST" }).then(() => {

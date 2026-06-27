@@ -1,0 +1,240 @@
+🧠 WHAT IS RECONIQ?
+RECONIQ is a professional-grade facial recognition and biometric identity management platform built with Django (Python). It allows organizations — governments, schools, hospitals, law enforcement, corporations — to register people with comprehensive profiles (50+ data fields), then identify them in real-time using AI-powered face recognition from CCTV cameras or uploaded photos.
+
+The Problem It Solves: Organizations need to identify individuals quickly and accurately — whether it's a school tracking attendance, a hospital identifying patients, law enforcement finding wanted individuals, or a corporate office controlling access. RECONIQ provides a single platform for all of these.
+
+🛠️ HOW WE BUILT IT (Tech Stack)
+Technology	Purpose
+Django 4.2+ (Python)	Backend web framework — handles views, models, authentication, and API routes
+Django REST Framework	REST API endpoints for face recognition and data access
+face_recognition (dlib)	Core AI library — face detection and 128-dimension face encoding using deep learning
+OpenCV (cv2)	Computer vision — image processing, video capture, RTSP streaming, frame manipulation
+Pillow (PIL)	Image enhancement — brightness, contrast, sharpness, color adjustments
+NumPy	Numerical computing — face encoding arrays, Euclidean distance calculations
+pandas	Data import — CSV/Excel file processing for bulk imports
+SQLite	Database (dev) — can be swapped to PostgreSQL/MySQL for production
+HTML5/CSS3/Vanilla JS	Frontend — no React/Vue, pure Django templates with modern CSS
+Channels + Daphne	WebSocket support for real-time features
+Redis	Channel layer backend for WebSockets
+Key difference from the other projects:
+AJIRA SOTIK = Next.js (JavaScript) + SQLite
+DAMS = Next.js (JavaScript) + PostgreSQL
+RECONIQ = Django (Python) + SQLite + AI/ML (face_recognition, OpenCV)
+📁 PROJECT STRUCTURE
+facial_recognition_system/
+├── manage.py                           # Django management script
+├── db.sqlite3                          # SQLite database file
+├── requirements.txt                    # Python dependencies
+├── quick_setup.py                      # Organization + admin setup script
+│
+├── facial_recognition_project/         # Django project settings
+│   ├── settings.py                     # Main config (apps, DB, auth, media)
+│   ├── urls.py                         # Root URL routing
+│   ├── wsgi.py                         # WSGI deployment
+│   └── asgi.py                         # ASGI (WebSocket) deployment
+│
+├── identity_system/                    # Main Django app
+│   ├── models.py                       # 4 models: Organization, CustomUser, Person, RecognitionLog
+│   ├── views.py                        # Core views: register, search, scan, CCTV, RTSP streaming
+│   ├── auth_views.py                   # Login, logout, dashboard, org setup
+│   ├── ai_recognition.py              # Advanced AI face recognition engine
+│   ├── enhanced_face_recognition.py   # Enhanced recognition with preprocessing
+│   ├── enhanced_scan_views.py         # Enhanced scan API endpoints
+│   ├── simple_enhanced_recognition.py # Simplified enhanced recognition
+│   ├── live_recognition.py            # Live video recognition
+│   ├── database_integration.py        # CSV import, external DB connections
+│   ├── ezviz_connector.py            # EZVIZ camera integration
+│   ├── security.py                    # System protection, license compliance
+│   ├── serializers.py                 # DRF serializers
+│   ├── super_user_views.py           # Super admin dashboard & features
+│   ├── system_owner_views.py         # System owner management
+│   ├── urls.py                        # 30+ URL routes
+│   └── admin.py                       # Django admin registration
+│
+├── templates/                          # HTML templates
+│   ├── landing.html                    # Public landing page
+│   ├── base.html                       # Base layout template
+│   ├── register.html                   # Person registration form
+│   ├── search.html                     # Search page
+│   ├── scan.html                       # Face scan page
+│   ├── cctv_dashboard.html            # CCTV monitoring page
+│   ├── live_dashboard.html            # Live recognition dashboard
+│   ├── database_integration.html      # DB import page
+│   ├── auth/
+│   │   ├── login.html                 # Login page
+│   │   ├── dashboard.html             # Organization dashboard
+│   │   └── organization_setup.html    # Org registration
+│   ├── super_admin/                   # Super admin pages
+│   └── identity_system/              # App-specific templates
+│       ├── search.html
+│       └── person_detail.html
+│
+├── services/                           # External services
+│   ├── streaming_server.js            # Node.js RTSP media server
+│   ├── rtsp_converter.py             # RTSP to HLS converter
+│   └── ezviz_integration.py          # EZVIZ API integration
+│
+├── static/                             # CSS, JS, images
+├── media/                              # Uploaded photos (organized by year/month)
+└── logs/                               # Application logs
+🔐 AUTHENTICATION — How Login Works
+Django Session-Based Auth (NOT JWT):
+User enters username + password at /auth/login/
+Django's authenticate() checks username against CustomUser table and verifies password hash
+If valid → login(request, user) creates a server-side session stored in the database
+Session ID sent as a cookie to the browser
+Every subsequent request, Django reads the session cookie and loads the user
+4 User Roles + 1 Special Role:
+Role	Access Level
+System Owner	God mode — access ALL organizations, ALL data, manage everything
+Admin	Full access within their organization — register, search, CCTV, manage users, DB import
+Operator	Register & edit people, search, CCTV, scan — cannot manage users
+Viewer	Read-only — search and view person details only
+Organization Setup (Self-Service):
+Visit /auth/setup/
+Fill org details (name, type, address, contact)
+Create admin account
+System generates unique license_key (UUID)
+Organization created → redirect to login
+🧠 HOW THE AI FACE RECOGNITION WORKS
+The Complete Pipeline:
+Photo → Preprocessing (5 enhancements) → Face Detection (HOG/CNN) → 
+Face Encoding (128-dim vector) → Database Comparison (Euclidean distance) → 
+Match Result (confidence %)
+Step 1: Image Preprocessing
+Before recognition, the system creates 5 versions of the image:
+
+Original — unmodified
+Brightness +20% — helps with dark photos
+Contrast +30% — brings out facial features
+Sharpness +50% — reduces blur
+Color +10% — normalizes color balance
+The AI runs on ALL 5 versions and takes the best match.
+
+Step 2: Face Detection
+Two detection methods:
+
+HOG (Histogram of Oriented Gradients) — fast, CPU-friendly, good for real-time video
+CNN (Convolutional Neural Network) — more accurate, GPU-friendly, better for photos
+Returns face locations as bounding boxes: (top, right, bottom, left) coordinates.
+
+Step 3: Face Encoding (The Core AI)
+The face_recognition library uses dlib's ResNet deep learning model
+Trained on millions of labeled face images
+Extracts a 128-dimension vector (128 floating-point numbers) representing each face
+This vector is like a fingerprint — unique to each person
+Stored as JSON in the database
+Step 4: Face Comparison (Matching)
+Euclidean distance measures how "far apart" two face vectors are
+distance = √(Σ(a_i - b_i)²) for all 128 dimensions
+Threshold: 0.6 — if distance < 0.6, it's the same person
+Lower distance = higher confidence
+Step 5: Confidence Score
+confidence = (1 - distance) × 100%
+Distance 0.3 → 70% confidence (strong match)
+Distance 0.5 → 50% confidence (weak match)
+Distance 0.7 → rejected (different person)
+📹 CCTV INTEGRATION — How Live Video Works
+RTSP Streaming Architecture:
+User enters RTSP URL (e.g., rtsp://admin:pass@192.168.1.100:554/stream1)
+POST /api/start-rtsp-stream/ → OpenCV connects to camera
+Background daemon thread captures frames at 10 FPS
+Each frame resized to 640×480, JPEG-encoded (quality 70)
+Latest frame stored in memory (Python dict)
+Frontend polls /api/get-frame/{stream_id}/ every 100ms
+Each frame also sent to AI engine for face detection
+Detected faces drawn as bounding boxes on the video overlay
+Matched persons displayed with name + confidence
+Compatible Cameras:
+EZVIZ (built-in connector)
+Hikvision, Dahua, Axis
+Any IP camera with RTSP support
+🗄️ DATABASE — 4 Core Models
+1. Organization
+Multi-tenant container — each org has its own data silo.
+
+9 types: Government, Law Enforcement, Education, Healthcare, Corporate, Security, Military, Border Control, Other
+Limits: max_users (default 50), max_people (default 10,000)
+License key (UUID) for identification
+2. CustomUser (extends Django AbstractUser)
+Linked to organization
+Roles: system_owner, admin, operator, viewer
+System Owner can switch between organizations via current_organization
+Properties: can_access_all_organizations, can_manage_all_users, etc.
+3. Person (50+ fields)
+Basic: full_name, first/middle/last name, national_id, passport, driver's license
+Personal: DOB, place of birth, gender, marital status, nationality, ethnicity, religion, blood type
+Physical: height, weight, eye color, hair color, skin tone, distinguishing marks
+Contact: phone, email, full address, emergency contacts
+Professional: occupation, employer, education, school, course
+Security: priority level (Low/Normal/High/Critical/VIP), clearance, access level, notes, alerts
+Medical: conditions, allergies, medications
+System: photo, face_encoding (JSON), is_blacklisted, recognition_count, last_seen
+
+4. RecognitionLog
+Every face recognition event: person, organization, camera location, confidence score, timestamp, image path
+
+🔗 API ENDPOINTS (30+ Routes)
+Endpoint	Method	Purpose
+/auth/login/	GET/POST	Login page
+/auth/logout/	GET	Logout
+/auth/setup/	GET/POST	Create new organization
+/dashboard/	GET	Main dashboard (role-based)
+/register/	GET/POST	Register a person
+/search/	GET	Search people database
+/person/<id>/	GET	Person detail page
+/scan/	GET	Face scan page
+/cctv-dashboard/	GET	CCTV monitoring
+/live-dashboard/	GET	Live recognition feed
+/database-integration/	GET	DB import tools
+/api/scan/	POST	Face recognition API
+/api/recognize-face/	POST	Alternative recognition API
+/api/cctv-recognize/	POST	CCTV frame recognition
+/api/register/	POST	Register person via API
+/api/search/	GET	Search API
+/api/enhanced-scan/	POST	Enhanced AI scan
+/api/enhanced-register/	POST	Register with enhanced encoding
+/api/improve-encodings/	POST	Upgrade existing face encodings
+/api/start-rtsp-stream/	POST	Start camera stream
+/api/get-frame/<id>/	GET	Get latest camera frame
+/api/stop-rtsp-stream/<id>/	POST	Stop camera stream
+/api/import-csv/	POST	Bulk CSV import
+/api/permissions/	GET	Check user permissions
+/super-admin/	GET	Super admin dashboard
+/super-admin/organizations/	GET	Manage all orgs
+/super-admin/users/	GET	Manage all users
+/super-admin/database/<org_id>/	GET	View org's database
+/api/remove-user/<id>/	POST	Remove a user
+/api/toggle-organization/<id>/	POST	Activate/deactivate org
+/api/switch-organization/	POST	Switch org context
+/api/system-health/	GET	System analytics
+⭐ ALL PLATFORM FEATURES
+Face Registration — Upload photo → AI extracts 128-dim face encoding → stored in DB
+Face Scan (Photo Upload) — Upload/capture photo → AI matches against all stored faces → returns person + confidence %
+CCTV Live Recognition — Connect any RTSP camera → real-time face detection + identification
+Advanced Search — Text search with fuzzy matching + "Did you mean?" suggestions
+50+ Field Person Profiles — From basic ID to medical conditions
+Multi-Organization — Complete data isolation between organizations
+System Owner (God Mode) — Access all organizations, switch context, manage everything
+Role-Based Access — Admin, Operator, Viewer with granular permissions
+Database Integration — Import from SIS, HR, Government, Hospital, or CSV/Excel
+Priority Levels — Low/Normal/High/Critical/VIP — for watchlists and VIP tracking
+Recognition Logging — Every recognition event is logged with timestamp and confidence
+Image Preprocessing — 5 enhancements for better accuracy in poor conditions
+EZVIZ Integration — Built-in connector for EZVIZ cameras
+Keyboard Shortcuts — Ctrl+Space, Ctrl+S, Ctrl+Shift+C for power users
+Export — CSV, JSON, image collections, analytics reports
+Mobile Responsive — Works on phones and tablets
+🎤 KEY INTERVIEW TALKING POINTS
+"We used dlib's deep learning model" — It produces 128-dimension face embeddings, similar to Google's FaceNet architecture
+"Ensemble preprocessing" — Running 5 enhanced versions of each image dramatically improves accuracy in poor lighting
+"Euclidean distance for matching" — Simple but effective: if two face vectors are close in 128-dimensional space, they're the same person
+"Multi-tenant architecture" — Each organization's data is completely isolated, critical for security and compliance
+"RTSP streaming with daemon threads" — Background threads capture frames without blocking the web server
+"50+ person data fields" — Comprehensive enough for government-level identity management
+"Priority levels" — Critical/VIP system enables watchlist and VIP person tracking
+"Django vs Next.js" — We used Django because Python has the best AI/ML ecosystem (face_recognition, OpenCV, NumPy). Next.js is great for web apps but Python excels at AI.
+"Session-based auth vs JWT" — Django uses server-side sessions (more secure for sensitive data), AJIRA SOTIK uses JWT (stateless, better for APIs)
+"HOG vs CNN detection" — HOG is faster (good for real-time), CNN is more accurate (good for photos)
+Good luck with all three projects! 🚀🧠📸
+

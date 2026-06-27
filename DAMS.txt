@@ -1,0 +1,279 @@
+🏦 WHAT IS DAMS?
+DAMS stands for Digital Accountability and Management System. It is a full-stack web application that combines two major modules:
+
+Organization Management (Mini-ERP) — Manages projects, tasks, finances, staff performance, and generates reports for organizations like schools, offices, churches, NGOs
+Core Banking System — A complete banking platform with accounts, transactions, loans, cards, mobile money (M-Pesa), bill payments, and automated fraud detection
+Think of it as: Trello + QuickBooks + a Banking App — all in one platform, with a complete audit trail recording every action.
+
+GitHub: https://github.com/spoilersignals/brandon
+
+🛠️ HOW WE BUILT IT (Tech Stack)
+Technology	Purpose
+Next.js 14 (App Router)	Full-stack React framework — server + client in one project
+TypeScript	Type-safe JavaScript — catches bugs at compile time
+Tailwind CSS	Utility-first CSS for responsive UI
+Radix UI (Shadcn/ui)	Accessible pre-built components (Dialogs, Dropdowns, Tabs, Toasts, etc.)
+React Query (TanStack)	Data fetching, caching (60-second stale time), auto re-fetching
+Recharts	Charts and analytics visualization
+jsPDF + jspdf-autotable	Client-side PDF report generation
+NextAuth.js v5	Authentication framework — handles login, sessions, JWT, CSRF protection
+Prisma 5	Type-safe ORM for PostgreSQL
+PostgreSQL	Production-grade relational database
+bcryptjs	Password hashing (10 salt rounds)
+Zod	Schema validation on every API endpoint
+Lucide React	Icon library
+Docker	Containerized deployment
+Key difference from AJIRA SOTIK:
+AJIRA SOTIK uses custom JWT auth + SQLite (simple)
+DAMS uses NextAuth.js v5 + PostgreSQL (production-grade) + Radix UI components + React Query for data caching
+📁 PROJECT STRUCTURE
+src/
+├── app/
+│   ├── page.tsx                    # Public landing page
+│   ├── layout.tsx                  # Root layout with Providers
+│   ├── auth/
+│   │   ├── signin/page.tsx         # Login page
+│   │   └── signup/page.tsx         # Manager self-registration
+│   ├── contact/                    # Public contact form
+│   ├── (authenticated)/            # Protected pages (route group)
+│   │   ├── layout.tsx              # Sidebar + Header shell
+│   │   ├── dashboard/              # Main dashboard
+│   │   ├── projects/               # Project management
+│   │   ├── tasks/                  # Task management
+│   │   ├── finance/                # Financial tracking
+│   │   ├── performance/            # Staff evaluations
+│   │   ├── reports/                # Report generation + PDF
+│   │   ├── notifications/          # Notification center
+│   │   ├── users/                  # User management (Admin only)
+│   │   ├── settings/               # User settings
+│   │   ├── admin/                  # Admin-specific pages
+│   │   └── banking/                # === BANKING MODULE ===
+│   │       ├── dashboard/          # Banking overview
+│   │       ├── customers/          # Customer + KYC management
+│   │       ├── accounts/           # Bank account management
+│   │       ├── transactions/       # Deposits, withdrawals, transfers
+│   │       ├── loans/              # Loan applications + management
+│   │       ├── loan-repayments/    # Repayment tracking
+│   │       ├── cards/              # Debit/Credit card management
+│   │       ├── mobile-money/       # M-Pesa, Airtel Money, T-Kash
+│   │       ├── bill-payments/      # Electricity, water, school fees
+│   │       ├── fraud/              # Fraud detection alerts
+│   │       ├── staff-performance/  # Banking staff KPIs
+│   │       ├── analytics/          # Charts and analytics
+│   │       ├── audit-logs/         # Immutable audit trail
+│   │       ├── my-accounts/        # Customer self-service (own accounts)
+│   │       └── my-loans/           # Customer self-service (own loans)
+│   └── api/                        # Backend API routes
+│       ├── auth/                   # NextAuth handlers + signup
+│       ├── banking/                # All banking API endpoints
+│       │   ├── accounts/
+│       │   ├── transactions/
+│       │   ├── loans/
+│       │   ├── customers/
+│       │   ├── cards/
+│       │   ├── mobile-money/
+│       │   ├── bill-payments/
+│       │   ├── fraud/
+│       │   └── me/                 # Customer self-service API
+│       ├── projects/
+│       ├── tasks/
+│       ├── transactions/           # Org financial transactions
+│       ├── performance/
+│       ├── reports/
+│       ├── notifications/
+│       ├── users/
+│       └── contact/
+├── components/
+│   ├── layout/
+│   │   └── sidebar.tsx             # Role-filtered sidebar navigation
+│   ├── ui/                         # Shadcn/ui components (Button, Dialog, etc.)
+│   └── providers.tsx               # SessionProvider + QueryClientProvider
+├── lib/
+│   ├── auth.ts                     # NextAuth configuration
+│   ├── prisma.ts                   # Prisma client singleton
+│   ├── fraud-detection.ts          # 5 automated fraud rules
+│   ├── banking-notifications.ts    # Banking notification helpers
+│   └── utils.ts                    # formatCurrency, formatDate, etc.
+├── types/                          # TypeScript type definitions
+└── middleware.ts                   # Route protection middleware
+
+prisma/
+├── schema.prisma                   # 27+ database models
+└── seed.ts                         # Sample data seeder
+🔐 AUTHENTICATION — How Login Works
+Difference from AJIRA SOTIK:
+DAMS uses NextAuth.js v5 (an industry-standard auth framework) instead of hand-coded JWT.
+
+Login Flow:
+User enters email + password at /auth/signin
+NextAuth calls authorize() in src/lib/auth.ts
+Looks up user by email in PostgreSQL via Prisma
+Checks isActive — blocked if deactivated
+Checks approvalStatus for privileged roles (ADMIN, MANAGER, AUDITOR, TELLER, LOAN_OFFICER, BANK_MANAGER) — must be APPROVED
+bcrypt.compare() verifies password against stored hash
+JWT created with {id, email, name, role, department, institutionId, approvalStatus}
+JWT stored as HTTP-only cookie (30-day expiry)
+Frontend redirects to /dashboard
+Manager Self-Registration:
+Manager fills signup form (name, email, password, institution name)
+POST /api/auth/signup — Zod validates input
+Prisma Transaction atomically creates Institution + User (if one fails, both roll back)
+User gets approvalStatus: PENDING — cannot login
+All admins get a notification: "New manager registration: [Name] for [Institution]"
+Admin approves → manager can now login
+Middleware Protection:
+src/middleware.ts runs before every page load. If the user visits /dashboard, /tasks, /projects, etc. without being authenticated → redirected to /auth/signin.
+
+👥 EIGHT USER ROLES
+Organization Roles:
+Role	Access Level	Can Do
+ADMIN	Full access	Everything — manage users, approve managers, all data across all institutions
+MANAGER	Institution-level	Projects, tasks, finances, performance in their own institution. Must be approved by Admin.
+STAFF	Task-level	See assigned tasks, update progress, view own transactions. Cannot create projects/tasks.
+AUDITOR	Read-only	View everything but cannot modify anything. For compliance monitoring.
+Banking Roles:
+Role	Access Level	Can Do
+CUSTOMER	Self-service	View own accounts, transactions, loans. Cannot see other customers.
+TELLER	Branch operations	Process deposits, withdrawals, transfers. Day-to-day banking.
+LOAN_OFFICER	Lending	Review/approve/reject loan applications, manage repayments.
+BANK_MANAGER	Full banking	All teller + loan officer capabilities + fraud alerts + analytics + staff performance.
+🏢 MODULE 1: ORGANIZATION MANAGEMENT (Mini-ERP)
+1. Multi-Tenant Architecture
+Each organization is an Institution (school, NGO, church, etc.)
+All data is filtered by institutionId — organizations cannot see each other's data
+Manager creates their Institution during signup
+2. Project Management
+Create projects with budget, dates, department assignment
+Status: PLANNING → ACTIVE → ON_HOLD → COMPLETED → CANCELLED
+spentAmount auto-updates when expenses are recorded
+Cascade delete: deleting a project deletes all its tasks
+3. Task Management (like Trello)
+Create tasks under projects, assign to staff
+Track progress (0-100%), priority (LOW/MEDIUM/HIGH/URGENT)
+Status: TODO → IN_PROGRESS → COMPLETED / CANCELLED / PAUSED
+Assignee gets an automatic notification
+Role-based visibility: Admin sees all, Manager sees department, Staff sees only assigned
+4. Financial Tracking (Digital Bookkeeper)
+Record INCOME and EXPENSE transactions
+Link expenses to projects (auto-updates budget spend)
+Receipt URL support
+Approval workflow (who approved, when)
+AuditLog created on every transaction
+5. Performance Evaluations
+Score staff on goals (0-100)
+Track by period (Q1, Q2, etc.)
+Charts via Recharts library
+Admin/Manager only
+6. Report Generation + PDF Download
+Types: Financial, Project, Performance, Task reports
+PDFs generated client-side using jsPDF + jspdf-autotable
+Metadata stored in DB for history
+7. Immutable Audit Logs
+EVERY create/update/delete creates a permanent log entry
+Records: who did it, what changed, previous data (JSON), new data (JSON), IP address, user agent, timestamp
+Cannot be modified or deleted — provides forensic accountability trail
+8. Notification Center
+Auto-generated: task assignment, manager registration, loan status changes, fraud alerts
+Status: UNREAD → READ → ARCHIVED
+Mark single or all as read
+🏦 MODULE 2: CORE BANKING SYSTEM
+9. Customer & KYC Management
+Full customer profiles: personal info, ID documents (National ID, KRA PIN), address, employment
+KYC (Know Your Customer): PENDING → UNDER_REVIEW → VERIFIED / REJECTED
+Blacklist support for flagged customers
+Why KYC? Anti-money laundering (AML) compliance — required by banking regulations
+10. Bank Account Management
+7 account types: Savings, Current, Fixed Deposit, Student, Business, Joint, Foreign Currency
+Tracks: available balance, ledger balance, minimum balance, overdraft limit, interest rate
+Status: PENDING → ACTIVE → DORMANT → FROZEN → CLOSED
+Unique account numbers per institution
+11. Banking Transactions
+12 transaction types: Deposit, Withdrawal, Transfer, Loan Disbursement, Loan Repayment, Card Payment, Bill Payment, Mobile Money In/Out, Fee, Interest, Reversal
+7 channels: Branch, ATM, Card, Mobile App, Internet Banking, Mobile Money, System
+How a deposit works:
+Teller submits → Zod validates
+Unique reference generated (e.g., DEP17156789001234)
+Prisma transaction atomically updates account balances + creates transaction record
+Fraud detection runs automatically
+Customer notified
+Financial precision: Decimal(18,2) — NOT floating point (avoids rounding errors like 0.1 + 0.2 ≠ 0.3)
+12. Loan Management
+6 loan types with preset interest rates:
+Personal: 14%, Business: 13%, Asset Finance: 12.5%, Mortgage: 10.5%, Emergency: 16%, Salary Advance: 8%
+Loan lifecycle: APPLIED → UNDER_REVIEW → APPROVED/REJECTED → DISBURSED → ACTIVE → OVERDUE → COMPLETED/DEFAULTED/WRITTEN_OFF
+Auto-generated loan numbers
+Installment calculation
+Repayment tracking per installment: principal + interest + penalty breakdown
+13. Card Management
+4 types: Debit, Credit, ATM, Prepaid
+Masked PAN (e.g., **** **** **** 1234)
+Daily and monthly spending limits
+Status: PENDING → ACTIVE → BLOCKED → EXPIRED → CANCELLED
+14. Mobile Money Integration (M-Pesa, Airtel, T-Kash)
+3 Kenyan providers: MPESA, AIRTEL_MONEY, TKASH
+Send to mobile, receive from mobile, paybill, buy goods
+Linked to bank account — creates a BankTransaction for audit trail
+15. Bill Payments
+8 categories: Electricity, Water, School Fees, Internet, TV, Government, Insurance, Other
+Common in Kenya: KPLC, Nairobi Water, school fees
+Linked to customer's bank account with transaction reference
+16. Fraud Detection Engine (Automated)
+5 rules that run after EVERY transaction:
+
+Rule	Trigger	Severity
+LARGE_TXN	≥ KES 1,000,000	HIGH (≥5M = CRITICAL)
+RAPID_TXN	5+ transactions in 10 minutes	HIGH (≥10 = CRITICAL)
+HIGH_BALANCE_DRAIN	Withdrawal ≥ 80% of balance	MEDIUM (≥95% = HIGH)
+OFF_HOURS_TXN	Before 6 AM or after 10 PM (EAT)	LOW
+NEW_ACCT_HIGH_TXN	≥100K on account < 7 days old	HIGH
+Alerts created in DB with severity score (0-100)
+Staff review: OPEN → UNDER_REVIEW → CONFIRMED/FALSE_POSITIVE → RESOLVED
+Customer notified on fraud detection
+17. Staff Performance (Banking-specific)
+KPIs tracked per staff per period: loans processed, loans recovered, tasks completed, customer rating, transactions processed, repayment collection (KES), cards issued, fraud cases handled, complaints resolved
+Overall score and rank
+18. Banking Analytics
+Transaction volume trends, loan portfolio, account distribution, revenue from fees/interest
+Charts powered by Recharts
+🗄️ DATABASE — 27+ Models in PostgreSQL
+Organization Module:
+Institution, User, Session, Department, Project, Task, Transaction, Performance, AuditLog, Report, Notification, ContactSubmission
+
+Banking Module:
+Customer, BankAccount, BankTransaction, Loan, LoanRepayment, Card, MobileMoneyTransaction, BillPayment, FraudAlert, StaffPerformance
+
+26 Enums: Role, ApprovalStatus, TaskStatus, TaskPriority, TransactionType, ProjectStatus, NotificationStatus, KycStatus, BankAccountType, BankAccountStatus, BankTransactionType, TransactionChannel, BankTransactionStatus, LoanType, LoanStatus, RepaymentStatus, CardType, CardStatus, MobileMoneyProvider, MobileMoneyType, BillCategory, FraudSeverity, FraudStatus
+
+🔒 SECURITY SUMMARY (12 Layers)
+Passwords hashed with bcrypt (10 salt rounds) — never stored in plaintext
+JWT tokens in HTTP-only cookies (XSS-proof)
+Sessions expire after 30 days
+Every API endpoint checks auth() for valid session
+RBAC (Role-Based Access Control) on every endpoint
+Zod validation on all input before processing
+Prisma parameterized queries — SQL injection impossible
+React auto-escapes HTML in JSX — prevents XSS
+NextAuth CSRF protection on auth endpoints
+Immutable AuditLog on every create/update/delete
+Approval gates — managers need admin approval to login
+User deactivation — soft delete without losing data
+🎤 KEY INTERVIEW TALKING POINTS
+"We built two systems in one" — an ERP for organizations + a core banking system, demonstrating full-stack capability
+"Multi-tenant architecture" — data isolation between institutions via institutionId filtering
+"8 user roles with granular permissions" — from read-only Auditor to full-access Admin
+"Automated fraud detection" — 5 rules running after every transaction, inspired by real banking anti-fraud systems
+"We used Decimal(18,2) for money" — floating point math is inaccurate for financial calculations
+"Immutable audit logs" — provides forensic accountability trail, critical for financial systems
+"KYC compliance" — Know Your Customer verification, required by banking regulations
+"NextAuth vs custom JWT" — we used NextAuth for DAMS because it provides CSRF protection, session management, and Prisma adapter out of the box. For AJIRA SOTIK we used custom JWT to demonstrate understanding of the underlying mechanics.
+"Prisma transactions for atomicity" — manager signup creates Institution + User atomically — if one fails, both roll back
+"Mobile money integration" — M-Pesa, Airtel Money, T-Kash — essential for the Kenyan market
+"Zod validation on every endpoint" — defense in depth, never trust client input
+"React Query for data caching" — 60-second stale time reduces API calls, improves UX
+Default Login Credentials:
+Role	Email	Password
+Admin	admin@dams.com	admin123
+Manager	manager@dams.com	admin123
+Staff	staff@dams.com	admin123
+Good luck — you've got two complete systems to present! 💪🏦
+
