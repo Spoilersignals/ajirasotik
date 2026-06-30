@@ -45,6 +45,14 @@ export default function EmployerRegisterPage() {
       setError("Please fill in all required fields.");
       return;
     }
+    if (!/^\S+@\S+\.\S+$/.test(form.email)) {
+      setError("Please enter a valid email address.");
+      return;
+    }
+    if (form.phone.length !== 10) {
+      setError("Phone number must be exactly 10 digits.");
+      return;
+    }
     if (form.password.length < 6) {
       setError("Password must be at least 6 characters.");
       return;
@@ -137,7 +145,7 @@ export default function EmployerRegisterPage() {
                 <label className="block text-sm font-medium text-gray-700 mb-1">Phone *</label>
                 <div className="relative">
                   <Phone className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
-                  <input type="tel" className="input-field pl-10" placeholder="0700 000 000" value={form.phone} onChange={(e) => update("phone", e.target.value)} />
+                  <input type="tel" inputMode="numeric" className="input-field pl-10" placeholder="0700 000 000" maxLength={10} value={form.phone} onChange={(e) => update("phone", e.target.value.replace(/\D/g, "").slice(0, 10))} />
                 </div>
               </div>
             </div>

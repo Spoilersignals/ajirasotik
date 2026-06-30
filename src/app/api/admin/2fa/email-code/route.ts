@@ -1,21 +1,7 @@
 import { NextResponse } from "next/server";
 import { getSession } from "@/lib/auth";
 import { sendVerificationCode } from "@/lib/email";
-
-// In-memory store for email verification codes with TTL
-const emailCodes = new Map<string, { code: string; expiresAt: number }>();
-
-// Clean up expired codes periodically
-function cleanupExpiredCodes() {
-  const now = Date.now();
-  for (const [key, value] of emailCodes) {
-    if (value.expiresAt < now) {
-      emailCodes.delete(key);
-    }
-  }
-}
-
-export { emailCodes };
+import { storeCode } from "@/lib/verification";
 
 export async function POST() {
   try {
@@ -24,12 +10,8 @@ export async function POST() {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
 
-    cleanupExpiredCodes();
-
     const code = Math.floor(100000 + Math.random() * 900000).toString();
-    const expiresAt = Date.now() + 10 * 60 * 1000; // 10 minutes
-
-    emailCodes.set(session.id, { code, expiresAt });
+    storeCode(session.id, code);
 
     const sent = await sendVerificationCode(session.email, code);
     if (!sent) {

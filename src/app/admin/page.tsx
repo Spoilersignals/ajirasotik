@@ -43,6 +43,11 @@ export default function AdminDashboard() {
   const [newPost, setNewPost] = useState({ title: "", content: "", category: "ANNOUNCEMENT", imageUrl: "" });
   const [newManager, setNewManager] = useState({ fullName: "", email: "", password: "" });
   const [actionLoading, setActionLoading] = useState("");
+  const [messageForm, setMessageForm] = useState({ title: "", message: "" });
+  const [sendingMessage, setSendingMessage] = useState(false);
+  const [rejectingQual, setRejectingQual] = useState<string | null>(null);
+  const [qualReviewNote, setQualReviewNote] = useState("");
+  const [qualReviewLoading, setQualReviewLoading] = useState("");
   const [expandedProfession, setExpandedProfession] = useState<string | null>(null);
   const [expandedWard, setExpandedWard] = useState<string | null>(null);
   const [professionUsers, setProfessionUsers] = useState<Record<string, any[]>>({});
@@ -119,6 +124,10 @@ export default function AdminDashboard() {
     if (tab === "managers") fetchManagers();
   }, [tab, fetchUsers, fetchPosts, fetchPending, fetchManagers]);
 
+  useEffect(() => {
+    setMessageForm({ title: "", message: "" });
+  }, [selectedUser]);
+
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/");
@@ -130,6 +139,55 @@ export default function AdminDashboard() {
     fetchUsers();
     setSelectedUser(null);
     setActionLoading("");
+  };
+
+  const reviewQualification = async (qualId: string, status: "VERIFIED" | "REJECTED", note?: string) => {
+    setQualReviewLoading(qualId);
+    try {
+      const res = await fetch(`/api/admin/qualifications/${qualId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status, reviewNote: note || "" }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setSelectedUser((prev: any) => prev ? {
+          ...prev,
+          qualifications: prev.qualifications.map((q: any) => (q.id === qualId ? data.qualification : q)),
+        } : prev);
+        setRejectingQual(null);
+        setQualReviewNote("");
+        setMsg(status === "VERIFIED" ? "Qualification verified" : "Qualification rejected — user notified");
+      } else {
+        const d = await res.json();
+        setMsg(d.error || "Failed to update qualification");
+      }
+    } catch {
+      setMsg("Failed to update qualification");
+    }
+    setQualReviewLoading("");
+  };
+
+  const sendMessageToUser = async (id: string) => {
+    if (!messageForm.title || !messageForm.message) { setMsg("Subject and message are required"); return; }
+    setSendingMessage(true);
+    try {
+      const res = await fetch(`/api/admin/users/${id}/message`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(messageForm),
+      });
+      if (res.ok) {
+        setMessageForm({ title: "", message: "" });
+        setMsg("Message sent. The user will see it on their dashboard and by email.");
+      } else {
+        const d = await res.json();
+        setMsg(d.error || "Failed to send message");
+      }
+    } catch {
+      setMsg("Failed to send message");
+    }
+    setSendingMessage(false);
   };
 
   const handlePostImage = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -246,11 +304,11 @@ export default function AdminDashboard() {
       </div>
 
       <div className="max-w-7xl mx-auto px-4 py-6">
-        <div className="flex gap-2 overflow-x-auto mb-6 pb-2">
+        <div className="flex gap-2 overflow-x-auto mb-6 pb-2 scrollbar-hide">
           {tabs.map((t) => (
             <button key={t.id} onClick={() => { setTab(t.id); setMsg(""); }}
-              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition ${tab === t.id ? "bg-primary-600 text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}>
-              <t.icon className="w-4 h-4" /> {t.label}
+              className={`flex items-center gap-1.5 px-3 sm:px-4 py-2 rounded-lg text-xs sm:text-sm font-medium whitespace-nowrap transition ${tab === t.id ? "bg-primary-600 text-white" : "bg-white text-gray-600 hover:bg-gray-50"}`}>
+              <t.icon className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" /> {t.label}
             </button>
           ))}
         </div>
@@ -260,7 +318,7 @@ export default function AdminDashboard() {
         {/* OVERVIEW */}
         {tab === "overview" && (
           <>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-4 mb-8">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 sm:gap-4 mb-6 sm:mb-8">
               <div className="card">
                 <Users className="w-8 h-8 text-primary-600 mb-2" />
                 <p className="text-3xl font-bold text-gray-900">{stats.totalUsers}</p>
@@ -488,12 +546,65 @@ export default function AdminDashboard() {
                   <div className="space-y-2">
                     {selectedUser.qualifications.map((q: any) => (
                       <div key={q.id} className="p-3 bg-gray-50 rounded-lg">
-                        <p className="font-medium text-sm">{q.title}</p>
+                        <div className="flex items-center gap-2">
+                          <p className="font-medium text-sm">{q.title}</p>
+                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                            q.status === "VERIFIED" ? "bg-green-100 text-green-700" :
+                            q.status === "REJECTED" ? "bg-red-100 text-red-700" :
+                            "bg-amber-100 text-amber-700"
+                          }`}>
+                            {q.status === "VERIFIED" ? "Verified" : q.status === "REJECTED" ? "Rejected" : "Pending Review"}
+                          </span>
+                        </div>
                         <p className="text-xs text-gray-500">{q.institution}{q.year ? ` · ${q.year}` : ""}</p>
+                        {q.status === "REJECTED" && q.reviewNote && (
+                          <p className="text-xs text-red-600 mt-1">Reason: {q.reviewNote}</p>
+                        )}
                         {q.fileUrl && (
                           <a href={q.fileUrl} target="_blank" rel="noopener noreferrer" className="text-primary-600 text-xs hover:underline flex items-center gap-1 mt-1">
-                            <FileText className="w-3 h-3" /> View Document
+                            <FileText className="w-3 h-3" /> View Document — compare against the institution name above
                           </a>
+                        )}
+
+                        {rejectingQual === q.id ? (
+                          <div className="mt-2 space-y-2">
+                            <textarea
+                              className="input-field text-sm"
+                              rows={2}
+                              placeholder="Reason (e.g., institution name doesn't match the uploaded certificate)"
+                              value={qualReviewNote}
+                              onChange={(e) => setQualReviewNote(e.target.value)}
+                            />
+                            <div className="flex gap-2">
+                              <button
+                                onClick={() => reviewQualification(q.id, "REJECTED", qualReviewNote)}
+                                disabled={qualReviewLoading === q.id}
+                                className="text-xs px-3 py-1.5 rounded bg-red-600 text-white hover:bg-red-700"
+                              >
+                                Confirm Reject
+                              </button>
+                              <button onClick={() => { setRejectingQual(null); setQualReviewNote(""); }} className="text-xs px-3 py-1.5 rounded border border-gray-300">
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="flex gap-3 mt-2">
+                            <button
+                              onClick={() => reviewQualification(q.id, "VERIFIED")}
+                              disabled={qualReviewLoading === q.id}
+                              className="text-xs text-green-600 hover:underline flex items-center gap-1"
+                            >
+                              <CheckCircle className="w-3 h-3" /> Verify
+                            </button>
+                            <button
+                              onClick={() => { setRejectingQual(q.id); setQualReviewNote(""); }}
+                              disabled={qualReviewLoading === q.id}
+                              className="text-xs text-red-600 hover:underline flex items-center gap-1"
+                            >
+                              <XCircle className="w-3 h-3" /> Reject
+                            </button>
+                          </div>
                         )}
                       </div>
                     ))}
@@ -509,6 +620,34 @@ export default function AdminDashboard() {
                 <div className="space-y-2">
                   <div className="flex items-center gap-3">{selectedUser.cvUrl ? <a href={selectedUser.cvUrl} className="text-primary-600 hover:underline flex items-center gap-1"><FileText className="w-4 h-4" /> View CV</a> : <span className="text-gray-400">No CV uploaded</span>}</div>
                   <div className="flex items-center gap-3">{selectedUser.profilePhoto ? <a href={selectedUser.profilePhoto} className="text-primary-600 hover:underline flex items-center gap-1"><Eye className="w-4 h-4" /> View Photo</a> : <span className="text-gray-400">No photo</span>}</div>
+                </div>
+              </div>
+
+              {/* Message User */}
+              <div className="mt-4 pt-4 border-t">
+                <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2"><Mail className="w-4 h-4" /> Send Message</h3>
+                <div className="space-y-3">
+                  <input
+                    className="input-field"
+                    placeholder="Subject (e.g., Job opportunity found)"
+                    value={messageForm.title}
+                    onChange={(e) => setMessageForm((f) => ({ ...f, title: e.target.value }))}
+                  />
+                  <textarea
+                    className="input-field"
+                    rows={3}
+                    placeholder="Write your message to this user..."
+                    value={messageForm.message}
+                    onChange={(e) => setMessageForm((f) => ({ ...f, message: e.target.value }))}
+                  />
+                  <button
+                    onClick={() => sendMessageToUser(selectedUser.id)}
+                    disabled={sendingMessage}
+                    className="btn-primary flex items-center gap-2 text-sm"
+                  >
+                    {sendingMessage ? <Loader2 className="w-4 h-4 animate-spin" /> : <Mail className="w-4 h-4" />} Send Message
+                  </button>
+                  <p className="text-xs text-gray-400">The user will see this on their dashboard and receive it by email.</p>
                 </div>
               </div>
 
@@ -528,20 +667,22 @@ export default function AdminDashboard() {
         {tab === "posts" && (
           <div className="space-y-6">
             <div className="card">
-              <h3 className="font-semibold text-gray-900 mb-4 flex items-center gap-2"><Plus className="w-5 h-5" /> Create Post</h3>
+              <h3 className="font-semibold text-gray-900 mb-1 flex items-center gap-2"><Plus className="w-5 h-5" /> Create Post / Announcement</h3>
+              <p className="text-xs text-gray-500 mb-4">Published posts appear on the <strong>home page</strong> (visible to everyone, even visitors) and on every <strong>registered member&apos;s dashboard</strong>. You can include a photo — great for events, rallies, or field visits.</p>
               <div className="space-y-3">
-                <input className="input-field" placeholder="Post title" value={newPost.title} onChange={(e) => setNewPost((p) => ({ ...p, title: e.target.value }))} />
-                <textarea className="input-field" rows={4} placeholder="Post content..." value={newPost.content} onChange={(e) => setNewPost((p) => ({ ...p, content: e.target.value }))} />
+                <input className="input-field" placeholder="Post title (e.g. Rally at Chemagel Ward)" value={newPost.title} onChange={(e) => setNewPost((p) => ({ ...p, title: e.target.value }))} />
+                <textarea className="input-field" rows={4} placeholder="Post content — describe the event, announcement, or news..." value={newPost.content} onChange={(e) => setNewPost((p) => ({ ...p, content: e.target.value }))} />
                 <select className="input-field" value={newPost.category} onChange={(e) => setNewPost((p) => ({ ...p, category: e.target.value }))}>
                   <option value="ANNOUNCEMENT">Announcement</option>
                   <option value="NEWS">News</option>
+                  <option value="EVENT">Event / Rally</option>
                 </select>
                 <div>
-                  <label className="block text-sm font-medium text-gray-700 mb-1"><Image className="w-4 h-4 inline mr-1" />Post Image (optional)</label>
+                  <label className="block text-sm font-medium text-gray-700 mb-1"><Image className="w-4 h-4 inline mr-1" />Photo (optional — attach a rally or event photo)</label>
                   <input type="file" accept="image/*" onChange={handlePostImage} className="input-field text-sm" />
                   {newPost.imageUrl && (
                     <div className="mt-2 relative inline-block">
-                      <img src={newPost.imageUrl} alt="Preview" className="h-24 rounded-lg object-cover" />
+                      <img src={newPost.imageUrl} alt="Preview" className="h-32 rounded-lg object-cover" />
                       <button type="button" onClick={() => setNewPost((p) => ({ ...p, imageUrl: "" }))} className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs">×</button>
                     </div>
                   )}

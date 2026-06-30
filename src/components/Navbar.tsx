@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { Briefcase, Menu, X, LogOut, User, LayoutDashboard } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -14,16 +15,19 @@ export default function Navbar() {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [isLoggedIn, setIsLoggedIn] = useState(false);
   const [role, setRole] = useState<string | null>(null);
+  const pathname = usePathname();
+
+  if (pathname.startsWith("/admin") || pathname.startsWith("/manager")) return null;
 
   useEffect(() => {
     fetch("/api/auth/me")
       .then((res) => res.json())
       .then((data) => {
         setIsLoggedIn(data.loggedIn);
-        if (data.role) setRole(data.role);
+        setRole(data.loggedIn ? data.role : null);
       })
       .catch(() => setIsLoggedIn(false));
-  }, []);
+  }, [pathname]);
 
   const dashboardHref =
     role === "ADMIN" ? "/admin" : role === "MANAGER" ? "/manager" : "/dashboard";

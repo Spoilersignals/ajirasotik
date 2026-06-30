@@ -41,6 +41,7 @@ export async function POST(req: NextRequest) {
         year: year || null,
         fileUrl: fileData || null,
         fileType: fileType || null,
+        status: "VERIFIED",
       },
     });
 

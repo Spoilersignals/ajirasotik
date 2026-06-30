@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-import { hashPassword } from "@/lib/auth";
+import { hashPassword, generateToken } from "@/lib/auth";
 import { sendVerificationCode } from "@/lib/email";
 import { storeCode } from "@/lib/verification";
+import { isEnglishText } from "@/lib/utils";
 
 export async function POST(req: NextRequest) {
   try {
@@ -15,6 +16,15 @@ export async function POST(req: NextRequest) {
 
     if (!fullName || !email || !phone || !password || !gender || !age || !ward || !location) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
+    }
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      return NextResponse.json({ error: "Invalid email address" }, { status: 400 });
+    }
+    if (!/^\d{10}$/.test(phone)) {
+      return NextResponse.json({ error: "Phone number must be exactly 10 digits" }, { status: 400 });
+    }
+    if (skills && !isEnglishText(skills)) {
+      return NextResponse.json({ error: "Skills must be written in English" }, { status: 400 });
     }
 
     const existing = await db.user.findUnique({ where: { email } });
@@ -43,15 +53,26 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    // Send a welcome/verification email in the background (non-blocking)
     const code = Math.floor(100000 + Math.random() * 900000).toString();
     storeCode(email, code);
-    await sendVerificationCode(email, code);
+    sendVerificationCode(email, code).catch(() => {});
 
-    return NextResponse.json({
-      message: "Registration successful. Please verify your email.",
-      requiresVerification: true,
+    // Auto-login: generate token and set cookie so user goes straight to dashboard
+    const token = generateToken({ id: user.id, email: user.email, role: user.role });
+    const response = NextResponse.json({
+      message: "Registration successful",
       user: { id: user.id, fullName: user.fullName, email: user.email, role: "YOUTH" },
     }, { status: 201 });
+
+    response.cookies.set("auth-token", token, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      path: "/",
+      maxAge: 60 * 60 * 24 * 7,
+    });
+
+    return response;
   } catch (error: any) {
     console.error("Registration error:", error);
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

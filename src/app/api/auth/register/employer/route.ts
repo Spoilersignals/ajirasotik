@@ -10,6 +10,12 @@ export async function POST(req: NextRequest) {
     if (!companyName || !email || !phone || !password || !ward || !location) {
       return NextResponse.json({ error: "Missing required fields" }, { status: 400 });
     }
+    if (!/^\S+@\S+\.\S+$/.test(email)) {
+      return NextResponse.json({ error: "Invalid email address" }, { status: 400 });
+    }
+    if (!/^\d{10}$/.test(phone)) {
+      return NextResponse.json({ error: "Phone number must be exactly 10 digits" }, { status: 400 });
+    }
 
     const existing = await db.employer.findUnique({ where: { email } });
     if (existing) {

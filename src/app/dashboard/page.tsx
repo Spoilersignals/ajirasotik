@@ -5,9 +5,10 @@ import { useRouter } from "next/navigation";
 import {
   Award, GraduationCap, Mail, Phone, MapPin, LogOut, Clock,
   Plus, Trash2, FileText, ChevronDown, ChevronUp, Loader2,
-  Briefcase, Check, User, Edit3,
+  Briefcase, Check, User, Edit3, Bell, Megaphone,
 } from "lucide-react";
-import { getInitials, formatDate, WARDS, EDUCATION_LEVELS } from "@/lib/utils";
+import { getInitials, formatDate, truncate, WARDS, EDUCATION_LEVELS, filterEnglishInput } from "@/lib/utils";
+import FileUpload from "@/components/FileUpload";
 
 const PROFESSIONS = [
   "Teacher", "Nurse", "Doctor", "Engineer", "Farmer", "Driver",
@@ -23,6 +24,8 @@ interface Qualification {
   year: string | null;
   fileUrl: string | null;
   fileType: string | null;
+  status: string;
+  reviewNote: string | null;
   createdAt: string;
 }
 
@@ -49,6 +52,24 @@ interface UserProfile {
   qualifications: Qualification[];
 }
 
+interface UserNotification {
+  id: string;
+  title: string;
+  message: string;
+  type: string;
+  isRead: boolean;
+  createdAt: string;
+}
+
+interface AdminPost {
+  id: string;
+  title: string;
+  content: string;
+  category: string;
+  imageUrl: string | null;
+  createdAt: string;
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -57,8 +78,11 @@ export default function DashboardPage() {
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState("");
   const [addingQual, setAddingQual] = useState(false);
-  const [qualForm, setQualForm] = useState({ title: "", institution: "", year: "", fileData: "", fileType: "" });
+  const [qualForm, setQualForm] = useState({ title: "", institution: "", year: "", fileData: "", fileType: "", fileName: "" });
   const [editForm, setEditForm] = useState<Record<string, any>>({});
+  const [photoName, setPhotoName] = useState("");
+  const [notifications, setNotifications] = useState<UserNotification[]>([]);
+  const [announcements, setAnnouncements] = useState<AdminPost[]>([]);
 
   useEffect(() => {
     fetch("/api/user/profile")
@@ -73,30 +97,41 @@ export default function DashboardPage() {
           profession: data.user.profession, educationLevel: data.user.educationLevel,
           courseStudied: data.user.courseStudied, skills: data.user.skills,
           bio: data.user.bio || "", workExperience: data.user.workExperience || "",
+          profilePhoto: data.user.profilePhoto || "",
         });
       })
       .catch(() => router.push("/auth/login"))
       .finally(() => setLoading(false));
+
+    fetch("/api/user/notifications")
+      .then((r) => r.json())
+      .then((data) => setNotifications(data.notifications || []))
+      .catch(() => {});
+
+    fetch("/api/posts")
+      .then((r) => r.json())
+      .then((data) => setAnnouncements(data.posts || []))
+      .catch(() => {});
   }, [router]);
+
+  const markNotificationRead = async (id: string) => {
+    setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
+    await fetch(`/api/user/notifications/${id}`, { method: "PATCH" });
+  };
+
+  const unreadCount = notifications.filter((n) => !n.isRead).length;
 
   const handleLogout = async () => {
     await fetch("/api/auth/logout", { method: "POST" });
     router.push("/");
   };
 
-  const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { setMsg("File must be under 5MB"); return; }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setQualForm((prev) => ({ ...prev, fileData: reader.result as string, fileType: file.type }));
-    };
-    reader.readAsDataURL(file);
-  };
-
   const addQualification = async () => {
     if (!qualForm.title || !qualForm.institution) { setMsg("Title and institution required"); return; }
+    if (qualForm.year && !/^\d{4}(\s*-\s*\d{4})?$/.test(qualForm.year.trim())) {
+      setMsg("Year must be like 2024 or a range like 2024 - 2026");
+      return;
+    }
     setAddingQual(true);
     try {
       const res = await fetch("/api/user/qualifications", {
@@ -107,7 +142,7 @@ export default function DashboardPage() {
       if (res.ok) {
         const data = await res.json();
         setUser((prev) => prev ? { ...prev, qualifications: [data.qualification, ...prev.qualifications] } : prev);
-        setQualForm({ title: "", institution: "", year: "", fileData: "", fileType: "" });
+        setQualForm({ title: "", institution: "", year: "", fileData: "", fileType: "", fileName: "" });
         setMsg("Qualification added!");
       }
     } catch { setMsg("Failed to add"); }
@@ -147,21 +182,25 @@ export default function DashboardPage() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      <div className="bg-gradient-to-r from-primary-600 to-primary-800 text-white py-8 px-4">
-        <div className="max-w-6xl mx-auto flex flex-col md:flex-row items-start md:items-center gap-6">
-          <div className="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center text-2xl font-bold">
-            {getInitials(user.fullName)}
+      <div className="bg-gradient-to-r from-primary-600 to-primary-800 text-white py-6 px-4">
+        <div className="max-w-6xl mx-auto flex flex-row items-center gap-4">
+          <div className="w-14 h-14 sm:w-20 sm:h-20 rounded-full overflow-hidden bg-white/20 flex items-center justify-center text-lg sm:text-2xl font-bold shrink-0">
+            {user.profilePhoto ? (
+              <img src={user.profilePhoto} alt={user.fullName} className="w-full h-full object-cover" />
+            ) : (
+              getInitials(user.fullName)
+            )}
           </div>
-          <div className="flex-1">
-            <h1 className="text-2xl font-bold">{user.fullName}</h1>
-            <div className="flex flex-wrap gap-3 text-primary-100 text-sm mt-1">
-              <span className="flex items-center gap-1"><MapPin className="w-3.5 h-3.5" /> {user.ward}</span>
-              <span className="flex items-center gap-1"><Briefcase className="w-3.5 h-3.5" /> {user.profession || "No profession set"}</span>
-              <span className="flex items-center gap-1"><GraduationCap className="w-3.5 h-3.5" /> {user.educationLevel}</span>
+          <div className="flex-1 min-w-0">
+            <h1 className="text-lg sm:text-2xl font-bold truncate">{user.fullName}</h1>
+            <div className="flex flex-wrap gap-2 sm:gap-3 text-primary-100 text-xs sm:text-sm mt-1">
+              <span className="flex items-center gap-1"><MapPin className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" /> {user.ward}</span>
+              <span className="flex items-center gap-1"><Briefcase className="w-3 h-3 sm:w-3.5 sm:h-3.5 shrink-0" /> {user.profession || "No profession set"}</span>
+              <span className="hidden sm:flex items-center gap-1"><GraduationCap className="w-3.5 h-3.5 shrink-0" /> {user.educationLevel}</span>
             </div>
           </div>
-          <button onClick={handleLogout} className="flex items-center gap-2 text-primary-200 hover:text-white text-sm">
-            <LogOut className="w-4 h-4" /> Logout
+          <button onClick={handleLogout} className="flex items-center gap-1.5 text-primary-200 hover:text-white text-xs sm:text-sm shrink-0">
+            <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Logout</span>
           </button>
         </div>
       </div>
@@ -174,8 +213,9 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
+
             {/* Qualifications */}
             <div className="card">
               <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
@@ -190,13 +230,22 @@ export default function DashboardPage() {
                   <input className="input-field" placeholder="Qualification title (e.g., BSc Computer Science)" value={qualForm.title} onChange={(e) => setQualForm((p) => ({ ...p, title: e.target.value }))} />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input className="input-field" placeholder="Institution" value={qualForm.institution} onChange={(e) => setQualForm((p) => ({ ...p, institution: e.target.value }))} />
-                    <input className="input-field" placeholder="Year (e.g., 2024)" value={qualForm.year} onChange={(e) => setQualForm((p) => ({ ...p, year: e.target.value }))} />
+                    <input className="input-field" placeholder="Year (e.g., 2024 or 2024 - 2026)" value={qualForm.year} onChange={(e) => setQualForm((p) => ({ ...p, year: e.target.value.replace(/[^\d\s-]/g, "") }))} />
                   </div>
-                  <div>
-                    <label className="block text-sm text-gray-600 mb-1">Upload certificate/document (optional, max 5MB)</label>
-                    <input type="file" accept=".pdf,.jpg,.jpeg,.png" onChange={handleFileUpload} className="text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-primary-50 file:text-primary-700 hover:file:bg-primary-100" />
-                    {qualForm.fileData && <p className="text-xs text-green-600 mt-1">✓ File attached</p>}
-                  </div>
+                  <p className="text-xs text-gray-500 -mt-1">
+                    Your qualification is verified automatically once added.
+                  </p>
+                  <FileUpload
+                    label="Certificate / Document (optional)"
+                    helperText="PDF, JPG or PNG, up to 5MB"
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    maxSizeMB={5}
+                    value={qualForm.fileData}
+                    fileName={qualForm.fileName}
+                    fileType={qualForm.fileType}
+                    onChange={(dataUrl, name, type) => setQualForm((p) => ({ ...p, fileData: dataUrl, fileName: name, fileType: type }))}
+                    onClear={() => setQualForm((p) => ({ ...p, fileData: "", fileName: "", fileType: "" }))}
+                  />
                   <button onClick={addQualification} disabled={addingQual} className="btn-primary flex items-center gap-2 text-sm">
                     {addingQual ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />}
                     Add Qualification
@@ -213,10 +262,22 @@ export default function DashboardPage() {
               ) : (
                 <div className="space-y-3">
                   {user.qualifications.map((q) => (
-                    <div key={q.id} className="flex items-start justify-between p-3 bg-gray-50 rounded-lg">
-                      <div>
-                        <p className="font-medium text-gray-900">{q.title}</p>
+                    <div key={q.id} className="flex items-start justify-between gap-2 p-3 bg-gray-50 rounded-lg">
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="font-medium text-gray-900 break-words">{q.title}</p>
+                          <span className={`shrink-0 text-xs px-2 py-0.5 rounded-full font-medium ${
+                            q.status === "VERIFIED" ? "bg-green-100 text-green-700" :
+                            q.status === "REJECTED" ? "bg-red-100 text-red-700" :
+                            "bg-amber-100 text-amber-700"
+                          }`}>
+                            {q.status === "VERIFIED" ? "Verified" : q.status === "REJECTED" ? "Rejected" : "Pending Review"}
+                          </span>
+                        </div>
                         <p className="text-sm text-gray-500">{q.institution}{q.year ? ` · ${q.year}` : ""}</p>
+                        {q.status === "REJECTED" && q.reviewNote && (
+                          <p className="text-xs text-red-600 mt-1">Reason: {q.reviewNote}</p>
+                        )}
                         {q.fileUrl && (
                           <a href={q.fileUrl} target="_blank" rel="noopener noreferrer" className="text-primary-600 text-xs hover:underline flex items-center gap-1 mt-1">
                             <FileText className="w-3 h-3" /> View Document
@@ -232,6 +293,39 @@ export default function DashboardPage() {
               )}
             </div>
 
+            {/* Announcements & Posts */}
+            {announcements.length > 0 && (
+              <div className="card">
+                <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+                  <Megaphone className="w-5 h-5 text-primary-600" /> Latest Announcements & Posts
+                </h2>
+                <div className="space-y-4">
+                  {announcements.map((post) => (
+                    <div key={post.id} className="border rounded-lg overflow-hidden">
+                      {post.imageUrl && (
+                        <img src={post.imageUrl} alt={post.title} className="w-full h-44 object-cover" />
+                      )}
+                      <div className="p-3 sm:p-4">
+                        <div className="flex flex-wrap items-center gap-2 mb-1">
+                          <span className={`text-xs px-2 py-0.5 rounded-full font-medium ${
+                            post.category === "ANNOUNCEMENT" ? "bg-blue-100 text-blue-700" :
+                            post.category === "NEWS" ? "bg-purple-100 text-purple-700" :
+                            post.category === "EVENT" ? "bg-amber-100 text-amber-700" :
+                            "bg-green-100 text-green-700"
+                          }`}>
+                            {post.category === "ANNOUNCEMENT" ? "Announcement" : post.category === "NEWS" ? "News" : post.category === "EVENT" ? "Event / Rally" : post.category}
+                          </span>
+                          <span className="text-xs text-gray-400">{formatDate(post.createdAt)}</span>
+                        </div>
+                        <h3 className="font-semibold text-gray-900 mb-1">{post.title}</h3>
+                        <p className="text-sm text-gray-600">{truncate(post.content, 200)}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
             {/* Edit Profile */}
             <div className="card">
               <button onClick={() => setEditOpen(!editOpen)} className="w-full flex items-center justify-between text-lg font-semibold text-gray-900">
@@ -240,6 +334,18 @@ export default function DashboardPage() {
               </button>
               {editOpen && (
                 <div className="mt-4 space-y-4">
+                  <FileUpload
+                    label="Profile Photo"
+                    helperText="JPG or PNG, up to 2MB"
+                    accept=".jpg,.jpeg,.png"
+                    maxSizeMB={2}
+                    round
+                    value={editForm.profilePhoto}
+                    fileName={photoName || "Profile photo"}
+                    fileType="image/*"
+                    onChange={(dataUrl, name) => { setEditForm((p) => ({ ...p, profilePhoto: dataUrl })); setPhotoName(name); }}
+                    onClear={() => { setEditForm((p) => ({ ...p, profilePhoto: "" })); setPhotoName(""); }}
+                  />
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div>
                       <label className="block text-sm font-medium text-gray-700 mb-1">Full Name</label>
@@ -294,8 +400,8 @@ export default function DashboardPage() {
                     </div>
                   </div>
                   <div>
-                    <label className="block text-sm font-medium text-gray-700 mb-1">Skills (comma separated)</label>
-                    <input className="input-field" value={editForm.skills} onChange={(e) => setEditForm((p) => ({ ...p, skills: e.target.value }))} />
+                    <label className="block text-sm font-medium text-gray-700 mb-1">Skills (comma separated, English only)</label>
+                    <input className="input-field" value={editForm.skills} onChange={(e) => setEditForm((p) => ({ ...p, skills: filterEnglishInput(e.target.value) }))} />
                   </div>
                   <div>
                     <label className="block text-sm font-medium text-gray-700 mb-1">Work Experience</label>
@@ -316,6 +422,35 @@ export default function DashboardPage() {
 
           {/* Sidebar */}
           <div className="space-y-6">
+            <div className="card">
+              <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                <Bell className="w-4 h-4" /> Messages
+                {unreadCount > 0 && (
+                  <span className="bg-red-500 text-white text-xs w-5 h-5 rounded-full flex items-center justify-center">{unreadCount}</span>
+                )}
+              </h3>
+              {notifications.length === 0 ? (
+                <p className="text-sm text-gray-400">No messages yet</p>
+              ) : (
+                <div className="space-y-2 max-h-72 overflow-y-auto">
+                  {notifications.map((n) => (
+                    <button
+                      key={n.id}
+                      onClick={() => !n.isRead && markNotificationRead(n.id)}
+                      className={`w-full text-left p-3 rounded-lg border ${n.isRead ? "bg-white border-gray-100" : "bg-primary-50 border-primary-100"}`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <p className="font-medium text-sm text-gray-900">{n.title}</p>
+                        {!n.isRead && <span className="w-2 h-2 rounded-full bg-primary-600 shrink-0" />}
+                      </div>
+                      <p className="text-sm text-gray-600 mt-0.5">{n.message}</p>
+                      <p className="text-xs text-gray-400 mt-1">{formatDate(n.createdAt)}</p>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
             <div className="card">
               <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
                 <User className="w-4 h-4" /> Profile Summary

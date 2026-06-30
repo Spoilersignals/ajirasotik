@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { getSession } from "@/lib/auth";
+import { isEnglishText } from "@/lib/utils";
 
 export async function GET() {
   try {
@@ -60,6 +61,10 @@ export async function PATCH(req: NextRequest) {
       "profession", "educationLevel", "courseStudied", "skills",
       "bio", "workExperience", "profilePhoto", "cvUrl",
     ];
+
+    if (body.skills !== undefined && !isEnglishText(body.skills)) {
+      return NextResponse.json({ error: "Skills must be written in English" }, { status: 400 });
+    }
 
     const data: Record<string, any> = {};
     for (const field of allowedFields) {

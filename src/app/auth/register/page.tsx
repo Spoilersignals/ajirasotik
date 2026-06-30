@@ -7,7 +7,7 @@ import {
   User, Mail, Phone, Lock, MapPin, GraduationCap, Briefcase,
   ChevronRight, ChevronLeft, Check, Loader2,
 } from "lucide-react";
-import { WARDS, EDUCATION_LEVELS, SKILL_CATEGORIES } from "@/lib/utils";
+import { WARDS, EDUCATION_LEVELS, SKILL_CATEGORIES, filterEnglishInput } from "@/lib/utils";
 
 const PROFESSIONS = [
   "Teacher", "Nurse", "Doctor", "Engineer", "Farmer", "Driver",
@@ -23,12 +23,6 @@ export default function RegisterPage() {
   const [step, setStep] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState(false);
-  const [verificationStep, setVerificationStep] = useState(false);
-  const [verificationCode, setVerificationCode] = useState("");
-  const [verificationEmail, setVerificationEmail] = useState("");
-  const [verifying, setVerifying] = useState(false);
-  const [resending, setResending] = useState(false);
 
   const [form, setForm] = useState({
     fullName: "", email: "", phone: "", password: "", confirmPassword: "",
@@ -48,6 +42,8 @@ export default function RegisterPage() {
         setError("Please fill in all required fields.");
         return false;
       }
+      if (!/^\S+@\S+\.\S+$/.test(form.email)) { setError("Please enter a valid email address."); return false; }
+      if (form.phone.length !== 10) { setError("Phone number must be exactly 10 digits."); return false; }
       if (form.password.length < 6) { setError("Password must be at least 6 characters."); return false; }
       if (form.password !== form.confirmPassword) { setError("Passwords do not match."); return false; }
     }
@@ -78,12 +74,8 @@ export default function RegisterPage() {
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || "Registration failed");
-      if (data.requiresVerification) {
-        setVerificationEmail(form.email);
-        setVerificationStep(true);
-      } else {
-        setSuccess(true);
-      }
+      // Auto-logged in — go straight to dashboard
+      router.push("/dashboard");
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -91,106 +83,12 @@ export default function RegisterPage() {
     }
   };
 
-  const handleVerify = async () => {
-    if (verificationCode.length !== 6) { setError("Please enter the 6-digit code"); return; }
-    setVerifying(true);
-    setError("");
-    try {
-      const res = await fetch("/api/auth/verify-email", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: verificationEmail, code: verificationCode }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Verification failed");
-      router.push("/dashboard");
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setVerifying(false);
-    }
-  };
-
-  const handleResend = async () => {
-    setResending(true);
-    setError("");
-    try {
-      const res = await fetch("/api/auth/verify-email", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ email: verificationEmail }),
-      });
-      const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "Failed to resend code");
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setResending(false);
-    }
-  };
-
-  if (verificationStep) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
-        <div className="max-w-md w-full card">
-          <div className="w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Mail className="w-8 h-8 text-primary-600" />
-          </div>
-          <h2 className="text-2xl font-bold text-gray-900 mb-2 text-center">Verify Your Email</h2>
-          <p className="text-gray-600 mb-6 text-center">
-            We sent a 6-digit verification code to <strong>{verificationEmail}</strong>
-          </p>
-          {error && <div className="bg-red-50 text-red-600 px-4 py-3 rounded-lg mb-4 text-sm">{error}</div>}
-          <input
-            type="text"
-            className="input-field text-center text-2xl tracking-widest font-bold mb-4"
-            placeholder="000000"
-            maxLength={6}
-            value={verificationCode}
-            onChange={(e) => { setVerificationCode(e.target.value.replace(/\D/g, "")); setError(""); }}
-          />
-          <button
-            onClick={handleVerify}
-            disabled={verifying}
-            className="btn-primary w-full flex items-center justify-center gap-2 mb-3"
-          >
-            {verifying ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-            {verifying ? "Verifying..." : "Verify Email"}
-          </button>
-          <button
-            onClick={handleResend}
-            disabled={resending}
-            className="w-full text-sm text-primary-600 hover:underline font-medium"
-          >
-            {resending ? "Sending..." : "Didn't receive the code? Resend"}
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (success) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
-        <div className="max-w-md w-full text-center card">
-          <div className="w-16 h-16 bg-primary-100 rounded-full flex items-center justify-center mx-auto mb-4">
-            <Check className="w-8 h-8 text-primary-600" />
-          </div>
-          <h2 className="text-2xl font-bold text-gray-900 mb-2">Welcome to AJIRA SOTIK!</h2>
-          <p className="text-gray-600 mb-4">Your account has been created successfully.</p>
-          <p className="text-sm text-gray-500 mb-6">You can now login and upload your qualifications and certifications.</p>
-          <Link href="/auth/login" className="btn-primary inline-block">Login to Your Account</Link>
-        </div>
-      </div>
-    );
-  }
-
   return (
-    <div className="min-h-screen bg-gray-50 py-12 px-4">
+    <div className="min-h-screen bg-gray-50 py-8 px-4 sm:py-12">
       <div className="max-w-2xl mx-auto">
-        <div className="text-center mb-8">
-          <h1 className="text-3xl font-bold text-gray-900">Join AJIRA SOTIK</h1>
-          <p className="text-gray-600 mt-2">Create your profile and register your skills</p>
+        <div className="text-center mb-6 sm:mb-8">
+          <h1 className="text-2xl sm:text-3xl font-bold text-gray-900">Join AJIRA SOTIK</h1>
+          <p className="text-gray-600 mt-2 text-sm sm:text-base">Create your profile and register your skills</p>
         </div>
 
         <div className="flex items-center justify-center mb-8 gap-2">
@@ -232,7 +130,7 @@ export default function RegisterPage() {
                   <label className="block text-sm font-medium text-gray-700 mb-1">Phone *</label>
                   <div className="relative">
                     <Phone className="absolute left-3 top-3 w-4 h-4 text-gray-400" />
-                    <input type="tel" className="input-field pl-10" placeholder="0700 000 000" value={form.phone} onChange={(e) => update("phone", e.target.value)} />
+                    <input type="tel" inputMode="numeric" className="input-field pl-10" placeholder="0700 000 000" maxLength={10} value={form.phone} onChange={(e) => update("phone", e.target.value.replace(/\D/g, "").slice(0, 10))} />
                   </div>
                 </div>
               </div>
@@ -264,7 +162,7 @@ export default function RegisterPage() {
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Age *</label>
-                  <input type="number" className="input-field" placeholder="18" min="15" max="45" value={form.age} onChange={(e) => update("age", e.target.value)} />
+                  <input type="number" inputMode="numeric" className="input-field" placeholder="18" min="15" max="45" value={form.age} onChange={(e) => update("age", e.target.value.replace(/\D/g, "").slice(0, 2))} />
                 </div>
                 <div>
                   <label className="block text-sm font-medium text-gray-700 mb-1">Ward *</label>
@@ -314,8 +212,8 @@ export default function RegisterPage() {
                 </div>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Skills * (comma separated)</label>
-                <input type="text" className="input-field" placeholder="e.g., Farming, Driving, Graphic Design" value={form.skills} onChange={(e) => update("skills", e.target.value)} />
+                <label className="block text-sm font-medium text-gray-700 mb-1">Skills * (comma separated, English only)</label>
+                <input type="text" className="input-field" placeholder="e.g., Farming, Driving, Graphic Design" value={form.skills} onChange={(e) => update("skills", filterEnglishInput(e.target.value))} />
                 <p className="text-xs text-gray-500 mt-1">Categories: {SKILL_CATEGORIES.join(", ")}</p>
               </div>
               <div>

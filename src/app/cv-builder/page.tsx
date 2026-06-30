@@ -1,7 +1,7 @@
 "use client";
 
-import { useState } from "react";
-import { FileText, Download, Plus, Trash2, User, Mail, Phone, MapPin, GraduationCap, Briefcase } from "lucide-react";
+import { useState, useEffect } from "react";
+import { FileText, Download, Plus, Trash2, User, Mail, Phone, MapPin, GraduationCap, Briefcase, Check } from "lucide-react";
 
 const TEMPLATES = ["Graduate CV", "Technical CV", "Internship CV"];
 
@@ -20,6 +20,7 @@ interface CVData {
 export default function CVBuilderPage() {
   const [template, setTemplate] = useState(0);
   const [showPreview, setShowPreview] = useState(false);
+  const [prefilled, setPrefilled] = useState(false);
   const [cv, setCv] = useState<CVData>({
     fullName: "",
     email: "",
@@ -31,6 +32,34 @@ export default function CVBuilderPage() {
     skills: "",
     references: [{ name: "", title: "", contact: "" }],
   });
+
+  useEffect(() => {
+    fetch("/api/user/profile")
+      .then((r) => r.json())
+      .then((data) => {
+        if (data.error || !data.user) return;
+        const u = data.user;
+        const education = (u.qualifications || []).length > 0
+          ? u.qualifications.map((q: any) => ({ institution: q.institution, qualification: q.title, year: q.year || "" }))
+          : [{ institution: "", qualification: `${u.educationLevel || ""} - ${u.courseStudied || ""}`, year: "" }];
+
+        setCv({
+          fullName: u.fullName || "",
+          email: u.email || "",
+          phone: u.phone || "",
+          location: u.location ? `${u.location}, ${u.ward}` : "",
+          summary: u.bio || "",
+          education,
+          experience: u.workExperience
+            ? [{ company: "", role: u.profession || "", duration: "", description: u.workExperience }]
+            : [{ company: "", role: "", duration: "", description: "" }],
+          skills: u.skills || "",
+          references: [{ name: "", title: "", contact: "" }],
+        });
+        setPrefilled(true);
+      })
+      .catch(() => {});
+  }, []);
 
   const addEducation = () => setCv({ ...cv, education: [...cv.education, { institution: "", qualification: "", year: "" }] });
   const addExperience = () => setCv({ ...cv, experience: [...cv.experience, { company: "", role: "", duration: "", description: "" }] });
@@ -73,6 +102,11 @@ export default function CVBuilderPage() {
       </div>
 
       <div className="max-w-4xl mx-auto px-4 py-8">
+        {prefilled && (
+          <div className="bg-primary-50 text-primary-700 px-4 py-3 rounded-lg mb-6 text-sm flex items-center gap-2 print:hidden">
+            <Check className="w-4 h-4" /> Pre-filled from your AJIRA SOTIK profile — feel free to edit anything below.
+          </div>
+        )}
         {/* Template Selection */}
         <div className="flex gap-3 mb-8 print:hidden">
           {TEMPLATES.map((t, i) => (

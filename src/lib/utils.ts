@@ -25,6 +25,16 @@ export function truncate(str: string, length: number): string {
   return str.slice(0, length) + "...";
 }
 
+const NON_ENGLISH_CHARS = /[^A-Za-z0-9\s,.'&/()-]/g;
+
+export function filterEnglishInput(value: string): string {
+  return value.replace(NON_ENGLISH_CHARS, "");
+}
+
+export function isEnglishText(value: string): boolean {
+  return !/[^A-Za-z0-9\s,.'&/()-]/.test(value);
+}
+
 export function getInitials(name: string): string {
   return name
     .split(" ")
