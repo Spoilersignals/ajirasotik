@@ -199,9 +199,6 @@ export default function DashboardPage() {
               <span className="hidden sm:flex items-center gap-1"><GraduationCap className="w-3.5 h-3.5 shrink-0" /> {user.educationLevel}</span>
             </div>
           </div>
-          <button onClick={handleLogout} className="flex items-center gap-1.5 text-primary-200 hover:text-white text-xs sm:text-sm shrink-0">
-            <LogOut className="w-4 h-4" /> <span className="hidden sm:inline">Logout</span>
-          </button>
         </div>
       </div>
 
@@ -422,6 +419,19 @@ export default function DashboardPage() {
 
           {/* Sidebar */}
           <div className="space-y-6">
+            <a
+              href="/cv-builder"
+              className="card flex items-center gap-3 hover:shadow-md transition-shadow border-primary-100 bg-primary-50/50"
+            >
+              <div className="w-10 h-10 rounded-lg bg-primary-600 text-white flex items-center justify-center shrink-0">
+                <FileText className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="font-semibold text-gray-900">CV Builder</p>
+                <p className="text-xs text-gray-500">Create &amp; download a professional CV</p>
+              </div>
+            </a>
+
             <div className="card">
               <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
                 <Bell className="w-4 h-4" /> Messages

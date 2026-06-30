@@ -3,7 +3,7 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Briefcase, Menu, X, LogOut, User, LayoutDashboard } from "lucide-react";
+import { Briefcase, Menu, X, LogOut, User, LayoutDashboard, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navLinks = [
@@ -82,6 +82,13 @@ export default function Navbar() {
                   <User className="h-4 w-4" />
                   Profile
                 </Link>
+                <Link
+                  href="/cv-builder"
+                  className="flex items-center gap-1.5 text-sm font-medium text-gray-700 transition-colors hover:text-primary-600"
+                >
+                  <FileText className="h-4 w-4" />
+                  CV Builder
+                </Link>
                 <button
                   onClick={handleLogout}
                   className="flex items-center gap-1.5 rounded-lg bg-red-500 px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-red-600"
@@ -154,6 +161,14 @@ export default function Navbar() {
                 >
                   <User className="h-4 w-4" />
                   Profile
+                </Link>
+                <Link
+                  href="/cv-builder"
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-primary-50 hover:text-primary-600"
+                >
+                  <FileText className="h-4 w-4" />
+                  CV Builder
                 </Link>
                 <button
                   onClick={handleLogout}
