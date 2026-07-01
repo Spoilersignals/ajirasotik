@@ -17,8 +17,6 @@ export default function Navbar() {
   const [role, setRole] = useState<string | null>(null);
   const pathname = usePathname();
 
-  if (pathname.startsWith("/admin") || pathname.startsWith("/manager")) return null;
-
   useEffect(() => {
     fetch("/api/auth/me")
       .then((res) => res.json())
@@ -28,6 +26,8 @@ export default function Navbar() {
       })
       .catch(() => setIsLoggedIn(false));
   }, [pathname]);
+
+  if (pathname.startsWith("/admin") || pathname.startsWith("/manager")) return null;
 
   const dashboardHref =
     role === "ADMIN" ? "/admin" : role === "MANAGER" ? "/manager" : "/dashboard";
