@@ -45,6 +45,33 @@ function escapeHtml(value: string): string {
     .replace(/>/g, "&gt;");
 }
 
+export async function sendPasswordResetEmail(email: string, token: string): Promise<boolean> {
+  const resetUrl = `${process.env.NEXT_PUBLIC_BASE_URL || "https://ajirasotik.com"}/auth/reset-password?email=${encodeURIComponent(email)}&token=${token}`;
+  try {
+    if (!process.env.SMTP_USER) {
+      console.log(`[DEV] Password reset link for ${email}: ${resetUrl}`);
+      return true;
+    }
+    await transporter.sendMail({
+      from: `"AJIRA SOTIK" <${process.env.SMTP_USER}>`,
+      to: email,
+      subject: "AJIRA SOTIK - Password Reset",
+      html: `
+        <div style="font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 20px;">
+          <h2 style="color: #0d9488;">Reset Your Password</h2>
+          <p>You requested a password reset. Click the button below to set a new password. This link expires in 1 hour.</p>
+          <a href="${resetUrl}" style="display:inline-block;background:#0d9488;color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold;margin:16px 0;">Reset Password</a>
+          <p style="color:#666;font-size:13px;">If you did not request this, ignore this email. Your password will not change.</p>
+        </div>
+      `,
+    });
+    return true;
+  } catch (error) {
+    console.error("Password reset email error:", error);
+    return false;
+  }
+}
+
 export async function sendNotificationEmail(email: string, title: string, message: string): Promise<boolean> {
   try {
     if (!process.env.SMTP_USER) {

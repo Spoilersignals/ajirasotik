@@ -30,6 +30,7 @@ export async function GET() {
         profilePhoto: true,
         cvUrl: true,
         isVerified: true,
+        points: true,
         role: true,
         createdAt: true,
         qualifications: {

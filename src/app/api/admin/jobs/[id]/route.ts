@@ -40,10 +40,30 @@ export async function PATCH(
       });
     }
 
+    const wasApproved = job.isApproved;
     const updated = await db.job.update({
       where: { id: params.id },
       data: { isApproved: body.isApproved },
+      include: { employer: { select: { companyName: true } } },
     });
+
+    // Ward-level notification when job gets newly approved
+    if (!wasApproved && body.isApproved && updated.ward) {
+      const wardUsers = await db.user.findMany({
+        where: { ward: updated.ward },
+        select: { id: true },
+      });
+      if (wardUsers.length > 0) {
+        await db.notification.createMany({
+          data: wardUsers.map((u) => ({
+            userId: u.id,
+            title: "New Job in Your Ward",
+            message: `${updated.title} at ${(updated as any).employer?.companyName || "a company"} is now open in ${updated.ward}.`,
+            type: "JOB_ALERT",
+          })),
+        });
+      }
+    }
 
     return NextResponse.json(updated);
   } catch (error) {

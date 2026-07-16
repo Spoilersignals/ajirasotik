@@ -8,6 +8,13 @@ export const metadata: Metadata = {
   description:
     "Register your skills, qualifications, and professional details. A digital platform for Sotik Sub-County youth to create profiles and showcase their expertise.",
   keywords: "youth registry, Sotik, Kenya, skills, qualifications, professions",
+  manifest: "/manifest.json",
+  themeColor: "#0d9488",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "AJIRA SOTIK",
+  },
 };
 
 export default function RootLayout({

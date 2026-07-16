@@ -9,7 +9,7 @@ import {
   ChevronUp, RefreshCw, TrendingUp, UserCheck, Calendar, Award,
 } from "lucide-react";
 
-type Tab = "overview" | "members" | "by-profession" | "by-ward" | "posts" | "pending" | "managers" | "settings";
+type Tab = "overview" | "members" | "by-profession" | "by-ward" | "posts" | "pending" | "managers" | "settings" | "content";
 
 interface Stats {
   totalUsers: number;
@@ -53,6 +53,10 @@ export default function AdminDashboard() {
   const [professionUsers, setProfessionUsers] = useState<Record<string, any[]>>({});
   const [wardUsers, setWardUsers] = useState<Record<string, any[]>>({});
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const [contentSub, setContentSub] = useState<"mentors" | "training" | "scholarships" | "stories" | "casual">("mentors");
+  const [contentList, setContentList] = useState<any[]>([]);
+  const [contentForm, setContentForm] = useState<Record<string, string>>({});
+  const [contentLoading, setContentLoading] = useState(false);
 
   const WARDS = ["Ndanai / Abosi", "Chemagel", "Kipsonoi", "Kapletundo", "Rongena / Manaret"];
 
@@ -122,6 +126,7 @@ export default function AdminDashboard() {
     if (tab === "posts") fetchPosts();
     if (tab === "pending") fetchPending();
     if (tab === "managers") fetchManagers();
+    if (tab === "content") fetchContent(contentSub);
   }, [tab, fetchUsers, fetchPosts, fetchPending, fetchManagers]);
 
   useEffect(() => {
@@ -264,9 +269,33 @@ export default function AdminDashboard() {
     { id: "by-ward", label: "By Ward", icon: MapPin },
     { id: "posts", label: "Posts", icon: FileText },
     { id: "pending", label: "Pending", icon: Bell },
+    { id: "content", label: "Content", icon: Award },
     { id: "managers", label: "Managers", icon: UserPlus },
     { id: "settings", label: "2FA Settings", icon: Lock },
   ];
+
+  const CONTENT_ENDPOINTS: Record<string, string> = {
+    mentors: "/api/admin/content/mentors",
+    training: "/api/admin/content/training",
+    scholarships: "/api/admin/content/scholarships",
+    stories: "/api/admin/content/stories",
+    casual: "/api/admin/content/casual",
+  };
+
+  const fetchContent = async (sub: typeof contentSub) => {
+    setContentLoading(true);
+    try {
+      const res = await fetch(CONTENT_ENDPOINTS[sub]);
+      const data = await res.json();
+      setContentList(data.mentors || data.programs || data.scholarships || data.stories || data.jobs || []);
+    } catch { setContentList([]); }
+    setContentLoading(false);
+  };
+
+  const deleteContent = async (sub: typeof contentSub, id: string) => {
+    await fetch(`${CONTENT_ENDPOINTS[sub]}/${id}`, { method: "DELETE" });
+    fetchContent(sub);
+  };
 
   // Chart helpers
   const last14Reg = stats.dailyRegistrations.slice(-14);
@@ -777,6 +806,118 @@ export default function AdminDashboard() {
                 ))}
                 {managers.length === 0 && <p className="text-gray-500 text-center py-4">No managers created yet</p>}
               </div>
+            </div>
+          </div>
+        )}
+
+        {/* CONTENT MANAGEMENT */}
+        {tab === "content" && (
+          <div className="space-y-4">
+            {/* Sub-tab selector */}
+            <div className="flex gap-2 flex-wrap">
+              {([
+                { id: "mentors", label: "Mentors" },
+                { id: "training", label: "Training" },
+                { id: "scholarships", label: "Scholarships" },
+                { id: "stories", label: "Success Stories" },
+                { id: "casual", label: "Casual Jobs" },
+              ] as { id: typeof contentSub; label: string }[]).map(({ id, label }) => (
+                <button key={id} onClick={() => { setContentSub(id); setContentForm({}); fetchContent(id); }}
+                  className={`px-4 py-2 rounded-lg text-sm font-medium transition ${contentSub === id ? "bg-primary-600 text-white" : "bg-white text-gray-600 border hover:bg-gray-50"}`}>
+                  {label}
+                </button>
+              ))}
+            </div>
+
+            {/* Add Form */}
+            <div className="card">
+              <h3 className="font-semibold text-gray-900 mb-3 flex items-center gap-2">
+                <Plus className="w-4 h-4" /> Add {contentSub === "mentors" ? "Mentor" : contentSub === "training" ? "Training Program" : contentSub === "scholarships" ? "Scholarship" : contentSub === "stories" ? "Success Story" : "Casual Job"}
+              </h3>
+              <div className="space-y-3">
+                {contentSub === "mentors" && (<>
+                  <input className="input-field" placeholder="Full Name *" value={contentForm.fullName || ""} onChange={(e) => setContentForm((p) => ({ ...p, fullName: e.target.value }))} />
+                  <input className="input-field" placeholder="Email *" value={contentForm.email || ""} onChange={(e) => setContentForm((p) => ({ ...p, email: e.target.value }))} />
+                  <input className="input-field" placeholder="Phone" value={contentForm.phone || ""} onChange={(e) => setContentForm((p) => ({ ...p, phone: e.target.value }))} />
+                  <input className="input-field" placeholder="Profession *" value={contentForm.profession || ""} onChange={(e) => setContentForm((p) => ({ ...p, profession: e.target.value }))} />
+                  <input className="input-field" placeholder="Expertise (e.g. Business, Tech)" value={contentForm.expertise || ""} onChange={(e) => setContentForm((p) => ({ ...p, expertise: e.target.value }))} />
+                  <textarea className="input-field" rows={2} placeholder="Bio *" value={contentForm.bio || ""} onChange={(e) => setContentForm((p) => ({ ...p, bio: e.target.value }))} />
+                </>)}
+                {contentSub === "training" && (<>
+                  <input className="input-field" placeholder="Title *" value={contentForm.title || ""} onChange={(e) => setContentForm((p) => ({ ...p, title: e.target.value }))} />
+                  <input className="input-field" placeholder="Provider *" value={contentForm.provider || ""} onChange={(e) => setContentForm((p) => ({ ...p, provider: e.target.value }))} />
+                  <input className="input-field" placeholder="Type (e.g. Vocational, Online)" value={contentForm.type || ""} onChange={(e) => setContentForm((p) => ({ ...p, type: e.target.value }))} />
+                  <input className="input-field" placeholder="Location" value={contentForm.location || ""} onChange={(e) => setContentForm((p) => ({ ...p, location: e.target.value }))} />
+                  <input className="input-field" placeholder="Enrollment Link" value={contentForm.enrollmentLink || ""} onChange={(e) => setContentForm((p) => ({ ...p, enrollmentLink: e.target.value }))} />
+                  <textarea className="input-field" rows={2} placeholder="Description *" value={contentForm.description || ""} onChange={(e) => setContentForm((p) => ({ ...p, description: e.target.value }))} />
+                </>)}
+                {contentSub === "scholarships" && (<>
+                  <input className="input-field" placeholder="Title *" value={contentForm.title || ""} onChange={(e) => setContentForm((p) => ({ ...p, title: e.target.value }))} />
+                  <input className="input-field" placeholder="Provider *" value={contentForm.provider || ""} onChange={(e) => setContentForm((p) => ({ ...p, provider: e.target.value }))} />
+                  <input className="input-field" placeholder="Type (e.g. Full, Partial)" value={contentForm.type || ""} onChange={(e) => setContentForm((p) => ({ ...p, type: e.target.value }))} />
+                  <input className="input-field" placeholder="Amount (e.g. Ksh 50,000)" value={contentForm.amount || ""} onChange={(e) => setContentForm((p) => ({ ...p, amount: e.target.value }))} />
+                  <input className="input-field" placeholder="Eligibility *" value={contentForm.eligibility || ""} onChange={(e) => setContentForm((p) => ({ ...p, eligibility: e.target.value }))} />
+                  <input className="input-field" placeholder="Application Link" value={contentForm.applicationLink || ""} onChange={(e) => setContentForm((p) => ({ ...p, applicationLink: e.target.value }))} />
+                  <textarea className="input-field" rows={2} placeholder="Description *" value={contentForm.description || ""} onChange={(e) => setContentForm((p) => ({ ...p, description: e.target.value }))} />
+                </>)}
+                {contentSub === "stories" && (<>
+                  <input className="input-field" placeholder="Name *" value={contentForm.name || ""} onChange={(e) => setContentForm((p) => ({ ...p, name: e.target.value }))} />
+                  <input className="input-field" placeholder="Title/Headline *" value={contentForm.title || ""} onChange={(e) => setContentForm((p) => ({ ...p, title: e.target.value }))} />
+                  <textarea className="input-field" rows={4} placeholder="Story *" value={contentForm.story || ""} onChange={(e) => setContentForm((p) => ({ ...p, story: e.target.value }))} />
+                </>)}
+                {contentSub === "casual" && (<>
+                  <input className="input-field" placeholder="Title *" value={contentForm.title || ""} onChange={(e) => setContentForm((p) => ({ ...p, title: e.target.value }))} />
+                  <textarea className="input-field" rows={2} placeholder="Description *" value={contentForm.description || ""} onChange={(e) => setContentForm((p) => ({ ...p, description: e.target.value }))} />
+                  <input className="input-field" placeholder="Category" value={contentForm.category || ""} onChange={(e) => setContentForm((p) => ({ ...p, category: e.target.value }))} />
+                  <input className="input-field" placeholder="Location" value={contentForm.location || ""} onChange={(e) => setContentForm((p) => ({ ...p, location: e.target.value }))} />
+                  <input className="input-field" placeholder="Ward" value={contentForm.ward || ""} onChange={(e) => setContentForm((p) => ({ ...p, ward: e.target.value }))} />
+                  <input className="input-field" placeholder="Pay (e.g. Ksh 500/day)" value={contentForm.pay || ""} onChange={(e) => setContentForm((p) => ({ ...p, pay: e.target.value }))} />
+                  <input className="input-field" placeholder="Workers Needed" value={contentForm.workersNeeded || ""} onChange={(e) => setContentForm((p) => ({ ...p, workersNeeded: e.target.value }))} />
+                  <input className="input-field" placeholder="Contact Phone" value={contentForm.contactPhone || ""} onChange={(e) => setContentForm((p) => ({ ...p, contactPhone: e.target.value }))} />
+                </>)}
+                <button
+                  disabled={contentLoading}
+                  onClick={async () => {
+                    setContentLoading(true);
+                    try {
+                      const body = contentSub === "stories" ? { ...contentForm, isPublished: true } : contentForm;
+                      await fetch(CONTENT_ENDPOINTS[contentSub], {
+                        method: "POST",
+                        headers: { "Content-Type": "application/json" },
+                        body: JSON.stringify(body),
+                      });
+                      setContentForm({});
+                      fetchContent(contentSub);
+                      setMsg("Added successfully!");
+                    } finally { setContentLoading(false); }
+                  }}
+                  className="btn-primary flex items-center gap-2"
+                >
+                  {contentLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Plus className="w-4 h-4" />} Add
+                </button>
+              </div>
+            </div>
+
+            {/* List */}
+            <div className="card">
+              <h3 className="font-semibold text-gray-900 mb-3">Existing ({contentList.length})</h3>
+              {contentLoading ? (
+                <div className="text-center py-8"><Loader2 className="w-6 h-6 animate-spin text-primary-600 mx-auto" /></div>
+              ) : contentList.length === 0 ? (
+                <p className="text-gray-500 text-center py-8">Nothing added yet</p>
+              ) : (
+                <div className="space-y-2">
+                  {contentList.map((item: any) => (
+                    <div key={item.id} className="border rounded-lg p-3 flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="font-medium text-sm text-gray-900 truncate">{item.title || item.fullName || item.name || "(untitled)"}</p>
+                        <p className="text-xs text-gray-500 truncate">{item.provider || item.profession || item.category || item.ward || ""}</p>
+                      </div>
+                      <button onClick={() => deleteContent(contentSub, item.id)} className="text-red-500 hover:text-red-700 text-xs shrink-0">Delete</button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         )}

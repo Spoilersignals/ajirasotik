@@ -45,6 +45,11 @@ export async function POST(req: NextRequest) {
       },
     });
 
+    await db.user.update({
+      where: { id: session.id },
+      data: { points: { increment: 10 } },
+    });
+
     return NextResponse.json({ qualification }, { status: 201 });
   } catch (error) {
     return NextResponse.json({ error: "Internal server error" }, { status: 500 });

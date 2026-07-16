@@ -153,7 +153,7 @@ export default function ForumPage() {
         ) : (
           <div className="space-y-4">
             {posts.map((post) => (
-              <div key={post.id} className="card hover:shadow-md">
+              <Link key={post.id} href={`/forum/${post.id}`} className="card hover:shadow-md block">
                 <div className="flex items-start gap-4">
                   <div className="w-10 h-10 bg-primary-100 rounded-full flex items-center justify-center text-primary-700 font-bold text-sm flex-shrink-0">
                     {getInitials(post.user.fullName)}
@@ -177,7 +177,7 @@ export default function ForumPage() {
                     </div>
                   </div>
                 </div>
-              </div>
+              </Link>
             ))}
           </div>
         )}

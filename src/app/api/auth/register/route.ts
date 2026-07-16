@@ -50,6 +50,7 @@ export async function POST(req: NextRequest) {
         skills: skills || "",
         workExperience: workExperience || null,
         bio: bio || null,
+        points: 10,
       },
     });
 

@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   Award, GraduationCap, Mail, Phone, MapPin, LogOut, Clock,
   Plus, Trash2, FileText, ChevronDown, ChevronUp, Loader2,
-  Briefcase, Check, User, Edit3, Bell, Megaphone,
+  Briefcase, Check, User, Edit3, Bell, Megaphone, BookmarkCheck, ClipboardList, Star,
 } from "lucide-react";
 import { getInitials, formatDate, truncate, WARDS, EDUCATION_LEVELS, filterEnglishInput } from "@/lib/utils";
 import FileUpload from "@/components/FileUpload";
@@ -47,6 +47,7 @@ interface UserProfile {
   profilePhoto: string | null;
   cvUrl: string | null;
   isVerified: boolean;
+  points: number;
   role: string;
   createdAt: string;
   qualifications: Qualification[];
@@ -70,6 +71,28 @@ interface AdminPost {
   createdAt: string;
 }
 
+interface JobApplication {
+  id: string;
+  status: string;
+  createdAt: string;
+  coverLetter: string | null;
+  job: {
+    id: string;
+    title: string;
+    type: string;
+    location: string;
+    ward: string;
+    employer: { companyName: string };
+  };
+}
+
+interface SavedOpportunity {
+  id: string;
+  opportunityId: string;
+  opportunityType: string;
+  createdAt: string;
+}
+
 export default function DashboardPage() {
   const router = useRouter();
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -83,6 +106,9 @@ export default function DashboardPage() {
   const [photoName, setPhotoName] = useState("");
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
   const [announcements, setAnnouncements] = useState<AdminPost[]>([]);
+  const [applications, setApplications] = useState<JobApplication[]>([]);
+  const [savedOpportunities, setSavedOpportunities] = useState<SavedOpportunity[]>([]);
+  const [activeTab, setActiveTab] = useState<"profile" | "applications" | "saved">("profile");
 
   useEffect(() => {
     fetch("/api/user/profile")
@@ -111,6 +137,16 @@ export default function DashboardPage() {
     fetch("/api/posts")
       .then((r) => r.json())
       .then((data) => setAnnouncements(data.posts || []))
+      .catch(() => {});
+
+    fetch("/api/applications")
+      .then((r) => r.json())
+      .then((data) => setApplications(data.applications || []))
+      .catch(() => {});
+
+    fetch("/api/user/saved")
+      .then((r) => r.json())
+      .then((data) => setSavedOpportunities(data.saved || []))
       .catch(() => {});
   }, [router]);
 
@@ -210,6 +246,108 @@ export default function DashboardPage() {
           </div>
         )}
 
+        {/* Tab Navigation */}
+        <div className="flex gap-1 bg-white rounded-xl shadow-sm border p-1 mb-6 overflow-x-auto">
+          {[
+            { id: "profile" as const, label: "Profile & Qualifications", icon: User },
+            { id: "applications" as const, label: `My Applications (${applications.length})`, icon: ClipboardList },
+            { id: "saved" as const, label: `Saved (${savedOpportunities.length})`, icon: BookmarkCheck },
+          ].map(({ id, label, icon: Icon }) => (
+            <button
+              key={id}
+              onClick={() => setActiveTab(id)}
+              className={`flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-medium transition-colors whitespace-nowrap flex-1 justify-center ${
+                activeTab === id ? "bg-primary-600 text-white" : "text-gray-600 hover:bg-gray-50"
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              {label}
+            </button>
+          ))}
+        </div>
+
+        {/* Applications Tab */}
+        {activeTab === "applications" && (
+          <div className="card mb-6">
+            <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+              <ClipboardList className="w-5 h-5 text-primary-600" /> My Job Applications
+            </h2>
+            {applications.length === 0 ? (
+              <div className="text-center py-10 text-gray-500">
+                <ClipboardList className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                <p>No applications yet</p>
+                <p className="text-sm mt-1">Browse job listings and apply to get started</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {applications.map((app) => (
+                  <div key={app.id} className="border rounded-lg p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <h3 className="font-semibold text-gray-900 truncate">{app.job.title}</h3>
+                        <p className="text-sm text-gray-500">{app.job.employer.companyName}</p>
+                        <p className="text-xs text-gray-400 mt-1">{app.job.location}, {app.job.ward} · {app.job.type}</p>
+                      </div>
+                      <span className={`shrink-0 text-xs px-2.5 py-1 rounded-full font-medium ${
+                        app.status === "APPROVED" ? "bg-green-100 text-green-700" :
+                        app.status === "REJECTED" ? "bg-red-100 text-red-700" :
+                        "bg-amber-100 text-amber-700"
+                      }`}>
+                        {app.status === "APPROVED" ? "Approved" : app.status === "REJECTED" ? "Rejected" : "Pending"}
+                      </span>
+                    </div>
+                    {app.coverLetter && (
+                      <p className="text-sm text-gray-600 mt-2 line-clamp-2 italic">"{app.coverLetter}"</p>
+                    )}
+                    <p className="text-xs text-gray-400 mt-2">Applied {formatDate(app.createdAt)}</p>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Saved Tab */}
+        {activeTab === "saved" && (
+          <div className="card mb-6">
+            <h2 className="text-lg font-semibold text-gray-900 mb-4 flex items-center gap-2">
+              <BookmarkCheck className="w-5 h-5 text-primary-600" /> Saved Opportunities
+            </h2>
+            {savedOpportunities.length === 0 ? (
+              <div className="text-center py-10 text-gray-500">
+                <BookmarkCheck className="w-12 h-12 text-gray-300 mx-auto mb-3" />
+                <p>Nothing saved yet</p>
+                <p className="text-sm mt-1">Bookmark jobs and trainings while browsing</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {savedOpportunities.map((s) => (
+                  <div key={s.id} className="border rounded-lg p-4 flex items-center justify-between gap-3">
+                    <div>
+                      <span className="text-xs bg-primary-50 text-primary-700 px-2 py-0.5 rounded-full font-medium">{s.opportunityType}</span>
+                      <p className="text-sm text-gray-500 mt-1">{formatDate(s.createdAt)}</p>
+                    </div>
+                    <button
+                      onClick={async () => {
+                        await fetch("/api/user/saved", {
+                          method: "POST",
+                          headers: { "Content-Type": "application/json" },
+                          body: JSON.stringify({ opportunityId: s.opportunityId, opportunityType: s.opportunityType }),
+                        });
+                        setSavedOpportunities((prev) => prev.filter((x) => x.id !== s.id));
+                      }}
+                      className="text-red-500 hover:text-red-700 text-sm"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {activeTab === "profile" && (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           <div className="lg:col-span-2 space-y-6">
 
@@ -484,6 +622,13 @@ export default function DashboardPage() {
                 <p className="text-xs text-gray-500 font-medium mb-2">Qualifications</p>
                 <p className="text-2xl font-bold text-primary-600">{user.qualifications.length}</p>
               </div>
+              <div className="mt-4 pt-3 border-t">
+                <p className="text-xs text-gray-500 font-medium mb-1">Points</p>
+                <div className="flex items-center gap-1">
+                  <Star className="w-5 h-5 text-amber-500" />
+                  <p className="text-2xl font-bold text-amber-600">{user.points}</p>
+                </div>
+              </div>
             </div>
 
             <div className="card">
@@ -500,6 +645,7 @@ export default function DashboardPage() {
             </div>
           </div>
         </div>
+        )}
       </div>
     </div>
   );

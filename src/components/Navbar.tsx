@@ -9,6 +9,8 @@ import { cn } from "@/lib/utils";
 const navLinks = [
   { href: "/", label: "Home" },
   { href: "/about", label: "About" },
+  { href: "/forum", label: "Forum" },
+  { href: "/casual-jobs", label: "Casual Jobs" },
 ];
 
 export default function Navbar() {
@@ -99,6 +101,9 @@ export default function Navbar() {
               </>
             ) : (
               <>
+                <Link href="/auth/register/employer" className="text-sm font-medium text-gray-700 transition-colors hover:text-primary-600">
+                  For Employers
+                </Link>
                 <Link href="/auth/register" className="btn-primary text-sm">
                   Register
                 </Link>
@@ -180,6 +185,13 @@ export default function Navbar() {
               </div>
             ) : (
               <div className="flex flex-col gap-2">
+                <Link
+                  href="/auth/register/employer"
+                  onClick={() => setMobileOpen(false)}
+                  className="block rounded-lg px-3 py-2 text-sm font-medium text-gray-700 hover:bg-primary-50 hover:text-primary-600"
+                >
+                  For Employers
+                </Link>
                 <Link
                   href="/auth/register"
                   onClick={() => setMobileOpen(false)}
